@@ -243,6 +243,20 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
     return () => clearTimeout(timer);
   }, [isLayingOut, doc.meta.title, tourActive, activeStep, regionIdSet, fitView, layout]);
 
+  const focusRequest = useVizStore((s) => s.focusRequest);
+
+  useEffect(() => {
+    if (!focusRequest || focusRequest.target.length === 0) return;
+    const nodesToFrame = focusRequest.target.map((id) => ({
+      id: regionIdSet.has(id) ? `region:${id}` : id,
+    }));
+    void fitView({
+      nodes: nodesToFrame,
+      padding: focusRequest.padding ?? 0.24,
+      duration: focusRequest.transitionMs ?? 600,
+    });
+  }, [focusRequest, regionIdSet, fitView]);
+
   const handleNodeDragStop: OnNodeDrag<Node> = useCallback(
     (_event, node) => {
       if (readOnly || tourActive) return;

@@ -7,6 +7,7 @@ import { DEFAULT_TEMPLATE } from '@/core/templates';
 import { VizCanvas } from './canvas/VizCanvas';
 import { NarrativeOverlay } from './presentation/NarrativeOverlay';
 import { TourHud } from './presentation/TourHud';
+import { registerWebMcpTools } from '@/webmcp/adapter';
 
 export default function ViewApp() {
   const [decodeError, setDecodeError] = useState<string | null>(null);
@@ -16,6 +17,12 @@ export default function ViewApp() {
   const tourActive = useVizStore((s) => s.tourActive);
   const loadMarkdownDocument = useVizStore((s) => s.loadMarkdownDocument);
   const startTour = useVizStore((s) => s.startTour);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    registerWebMcpTools(controller.signal);
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const hash = window.location.hash;

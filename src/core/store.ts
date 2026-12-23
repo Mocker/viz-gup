@@ -25,6 +25,23 @@ const initialDoc: VizDocument = initialParsed.ok
       layoutOverrides: { nodes: {}, regions: {} },
     };
 
+export interface FocusRequest {
+  target: string[];
+  padding?: number;
+  transitionMs?: number;
+  nonce: number;
+}
+
+export interface ToolLogEntry {
+  id: string;
+  toolName: string;
+  input: unknown;
+  output: unknown;
+  ok: boolean;
+  durationMs: number;
+  timestamp: number;
+}
+
 export interface VizStoreState {
   doc: VizDocument;
   markdown: string;
@@ -40,6 +57,11 @@ export interface VizStoreState {
   tourPlaying: boolean;
   activeStepIndex: number;
   voiceoverEnabled: boolean;
+
+  // Phase 3: WebMCP camera focus & live agent feedback
+  focusRequest: FocusRequest | null;
+  activeAgentTool: string | null;
+  toolLogs: ToolLogEntry[];
 
   setMarkdown: (markdown: string) => void;
   loadMarkdownDocument: (filename: string, markdown: string) => void;
@@ -67,6 +89,12 @@ export interface VizStoreState {
   toggleTourPlaying: () => void;
   toggleVoiceover: () => void;
   addTourStep: (step: VizTourStep) => void;
+
+  // WebMCP helpers
+  requestCameraFocus: (target: string[], padding?: number, transitionMs?: number) => void;
+  setActiveAgentTool: (toolName: string | null) => void;
+  appendToolLog: (entry: ToolLogEntry) => void;
+  clearToolLogs: () => void;
 }
 
 let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -94,6 +122,9 @@ export const useVizStore = create<VizStoreState>()(
       tourPlaying: false,
       activeStepIndex: 0,
       voiceoverEnabled: false,
+      focusRequest: null,
+      activeAgentTool: null,
+      toolLogs: [],
 
       setMarkdown: (markdown) => {
         const result = parseVizMarkdown(markdown);
@@ -429,6 +460,25 @@ export const useVizStore = create<VizStoreState>()(
           tour: [...doc.tour, step],
         }));
       },
+
+      requestCameraFocus: (target, padding, transitionMs) =>
+        set({
+          focusRequest: {
+            target,
+            padding,
+            transitionMs,
+            nonce: Date.now(),
+          },
+        }),
+
+      setActiveAgentTool: (activeAgentTool) => set({ activeAgentTool }),
+
+      appendToolLog: (entry) =>
+        set((state) => ({
+          toolLogs: [entry, ...state.toolLogs].slice(0, 40),
+        })),
+
+      clearToolLogs: () => set({ toolLogs: [] }),
     }),
     {
       limit: 50,

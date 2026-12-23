@@ -7,12 +7,20 @@ import {
   Redo2,
   Save,
   Share2,
+  Sparkles,
   Undo2,
   Upload,
 } from 'lucide-react';
 import { useVizStore } from '@/core/store';
 import { VIZ_TEMPLATES } from '@/core/templates';
 import { buildShareUrl } from '@/core/share';
+import {
+  downloadTextFile,
+  exportToJsonCanvas,
+  exportToSvg,
+  importFromJsonCanvas,
+} from '@/core/export';
+import { serializeVizMarkdown } from '@/core/serializer';
 import {
   downloadVizFile,
   loadDraftFromIndexedDb,
@@ -22,26 +30,35 @@ import {
   uploadVizFile,
   type FileSystemFileHandleLike,
 } from '@/core/storage';
+import { registerWebMcpTools, type WebMcpRegistrationStatus } from '@/webmcp/adapter';
 import { VizCanvas } from './canvas/VizCanvas';
 import { MarkdownPane } from './editor/MarkdownPane';
 import { InspectorDrawer } from './editor/InspectorDrawer';
+import { ToolConsole } from './editor/ToolConsole';
 import { NarrativeOverlay } from './presentation/NarrativeOverlay';
 import { TourHud } from './presentation/TourHud';
 
-type ViewMode = 'canvas' | 'split' | 'markdown';
+type ViewMode = 'canvas' | 'split' | 'markdown' | 'tools';
 
 export default function StudioApp() {
   const [viewMode, setViewMode] = useState<ViewMode>('split');
   const [statusMessage, setStatusMessage] = useState<string>('');
   const [statusIsError, setStatusIsError] = useState<boolean>(false);
+  const [mcpStatus, setMcpStatus] = useState<WebMcpRegistrationStatus>({
+    supported: false,
+    surface: 'none',
+    toolCount: 0,
+  });
   const fileHandleRef = useRef<FileSystemFileHandleLike | null>(null);
 
   const doc = useVizStore((s) => s.doc);
+  const layout = useVizStore((s) => s.layout);
   const markdown = useVizStore((s) => s.markdown);
   const filename = useVizStore((s) => s.filename);
   const dirty = useVizStore((s) => s.dirty);
   const isLayingOut = useVizStore((s) => s.isLayingOut);
   const tourActive = useVizStore((s) => s.tourActive);
+  const activeAgentTool = useVizStore((s) => s.activeAgentTool);
   const loadMarkdownDocument = useVizStore((s) => s.loadMarkdownDocument);
   const loadTemplate = useVizStore((s) => s.loadTemplate);
   const runAutoLayout = useVizStore((s) => s.runAutoLayout);
@@ -51,6 +68,14 @@ export default function StudioApp() {
   const markSaved = useVizStore((s) => s.markSaved);
   const startTour = useVizStore((s) => s.startTour);
   const stopTour = useVizStore((s) => s.stopTour);
+
+  // Register WebMCP tools on document.modelContext with AbortSignal cleanup
+  useEffect(() => {
+    const controller = new AbortController();
+    const status = registerWebMcpTools(controller.signal);
+    setMcpStatus(status);
+    return () => controller.abort();
+  }, []);
 
   // Restore draft from IndexedDB on mount and compute initial ELK layout
   useEffect(() => {
@@ -116,6 +141,40 @@ export default function StudioApp() {
       showNotice(`Saved ${result.filename}`);
     } catch {
       showNotice('Could not save file', true);
+    }
+  };
+
+  const handleExportAction = async (action: string) => {
+    if (!action) return;
+    const baseName = filename.replace(/\.viz\.md$|\.md$/i, '') || 'diagram';
+
+    if (action === 'svg') {
+      const svg = exportToSvg(doc, layout);
+      downloadTextFile(`${baseName}.svg`, svg, 'image/svg+xml;charset=utf-8');
+      showNotice(`Exported ${baseName}.svg`);
+    } else if (action === 'json-canvas') {
+      const json = exportToJsonCanvas(doc, layout);
+      downloadTextFile(`${baseName}.canvas`, json, 'application/json;charset=utf-8');
+      showNotice(`Exported ${baseName}.canvas`);
+    } else if (action === 'import-canvas') {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.canvas,application/json';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        const imported = importFromJsonCanvas(text, file.name.replace(/\.canvas$/i, ''));
+        if (!imported.ok) {
+          showNotice(imported.error, true);
+          return;
+        }
+        const md = serializeVizMarkdown(imported.doc);
+        fileHandleRef.current = null;
+        loadMarkdownDocument(`${file.name.replace(/\.canvas$/i, '')}.viz.md`, md);
+        showNotice(`Imported ${file.name}`);
+      };
+      input.click();
     }
   };
 
@@ -226,10 +285,9 @@ export default function StudioApp() {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-paper text-ink">
-      {/* Compact single-row Studio toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-rule bg-paper-card px-4 py-2 text-sm">
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Universal Upload / Download .md controls */}
+      {/* Compact Studio toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-paper-card px-4 py-2 text-sm">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={handleUploadMd}
@@ -289,7 +347,7 @@ export default function StudioApp() {
               }
               e.target.value = '';
             }}
-            className="rounded-md border border-rule bg-paper px-2.5 py-1 text-sm text-ink focus:border-cobalt focus:outline-none"
+            className="rounded-md border border-rule bg-paper px-2 py-1 text-sm text-ink focus:border-cobalt focus:outline-none"
           >
             <option value="" disabled>
               Templates
@@ -311,7 +369,7 @@ export default function StudioApp() {
               handleInsertElement(e.target.value);
               e.target.value = '';
             }}
-            className="rounded-md border border-rule bg-paper px-2.5 py-1 text-sm text-ink focus:border-cobalt focus:outline-none"
+            className="rounded-md border border-rule bg-paper px-2 py-1 text-sm text-ink focus:border-cobalt focus:outline-none"
           >
             <option value="" disabled>
               + Insert
@@ -332,14 +390,35 @@ export default function StudioApp() {
             </optgroup>
           </select>
 
+          <label className="sr-only" htmlFor="export-select">
+            Export or import format
+          </label>
+          <select
+            id="export-select"
+            defaultValue=""
+            onChange={(e) => {
+              void handleExportAction(e.target.value);
+              e.target.value = '';
+            }}
+            className="rounded-md border border-rule bg-paper px-2 py-1 text-sm text-ink focus:border-cobalt focus:outline-none"
+          >
+            <option value="" disabled>
+              Export
+            </option>
+            <option value="svg">Export SVG (.svg)</option>
+            <option value="json-canvas">Export JSON Canvas (.canvas)</option>
+            <option value="import-canvas">Import JSON Canvas (.canvas)</option>
+          </select>
+
           <button
             type="button"
             onClick={() => void runAutoLayout()}
             disabled={isLayingOut}
+            title="Run ELKjs auto-layout"
             className="inline-flex items-center gap-1.5 rounded-md border border-rule bg-paper px-2.5 py-1 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink disabled:opacity-50"
           >
             <LayoutGrid className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
-            Auto-layout
+            Layout
           </button>
 
           <div className="inline-flex items-center rounded-md border border-rule bg-paper">
@@ -362,7 +441,7 @@ export default function StudioApp() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={handleShareLink}
@@ -370,7 +449,7 @@ export default function StudioApp() {
             className="inline-flex items-center gap-1.5 rounded-md border border-rule bg-paper px-2.5 py-1 text-sm font-medium text-ink transition-colors duration-150 hover:border-ink"
           >
             <Share2 className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
-            Share link
+            Share
           </button>
 
           <button
@@ -384,11 +463,15 @@ export default function StudioApp() {
               }
             }}
             disabled={!hasTour}
-            title={hasTour ? 'Play interactive camera walkthrough' : 'Add a ## tour section in Markdown to enable'}
+            title={
+              hasTour
+                ? 'Play interactive camera walkthrough'
+                : 'Add a ## tour section in Markdown to enable'
+            }
             className="inline-flex items-center gap-1.5 rounded-md bg-cobalt px-3 py-1 text-sm font-medium text-white transition-colors duration-150 hover:bg-cobalt-hover disabled:opacity-45"
           >
             <Play className="h-3.5 w-3.5" strokeWidth={2} />
-            {tourActive ? 'Exit Tour' : 'Present'}
+            {tourActive ? 'Exit' : 'Present'}
           </button>
 
           {/* Connected segmented control for workspace mode */}
@@ -397,10 +480,16 @@ export default function StudioApp() {
             aria-label="Workspace view mode"
             className="inline-flex rounded-md border border-rule bg-paper-subtle p-0.5"
           >
-            {(['canvas', 'split', 'markdown'] as const).map((mode) => {
+            {(['canvas', 'split', 'markdown', 'tools'] as const).map((mode) => {
               const active = viewMode === mode;
               const label =
-                mode === 'canvas' ? 'Canvas' : mode === 'split' ? 'Split' : 'Markdown';
+                mode === 'canvas'
+                  ? 'Canvas'
+                  : mode === 'split'
+                    ? 'Split'
+                    : mode === 'markdown'
+                      ? 'Markdown'
+                      : 'WebMCP';
               return (
                 <button
                   key={mode}
@@ -433,13 +522,26 @@ export default function StudioApp() {
             className="relative min-h-0 flex-1"
           >
             <VizCanvas />
+
+            {/* Live Agent Active indicator */}
+            {activeAgentTool && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="pointer-events-none absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-cobalt bg-cobalt-tint px-3.5 py-1 text-xs font-medium text-cobalt shadow-xs"
+              >
+                <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
+                <span className="font-mono">Agent running: {activeAgentTool}</span>
+              </div>
+            )}
+
             {!tourActive && <InspectorDrawer />}
             <NarrativeOverlay />
             <TourHud allowExit={true} />
           </section>
         )}
 
-        {viewMode !== 'canvas' && (
+        {(viewMode === 'split' || viewMode === 'markdown') && (
           <div
             className={
               viewMode === 'split'
@@ -448,6 +550,12 @@ export default function StudioApp() {
             }
           >
             <MarkdownPane />
+          </div>
+        )}
+
+        {viewMode === 'tools' && (
+          <div className="flex min-h-0 flex-1 flex-col border-t border-rule lg:max-w-md lg:border-t-0 lg:border-l">
+            <ToolConsole mcpStatus={mcpStatus} />
           </div>
         )}
       </div>
@@ -470,7 +578,11 @@ export default function StudioApp() {
               {statusMessage}
             </span>
           )}
-          <span>Client-side only</span>
+          <span className="font-mono">
+            {mcpStatus.supported
+              ? `WebMCP: ${mcpStatus.toolCount} tools live`
+              : 'WebMCP: ready'}
+          </span>
         </div>
       </div>
     </div>
