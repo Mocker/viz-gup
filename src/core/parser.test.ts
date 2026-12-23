@@ -38,6 +38,10 @@ describe('.viz.md parser & serializer round-trip', () => {
     expect(reparsed.doc.regions).toEqual(withLayout.regions);
     expect(reparsed.doc.nodes).toEqual(withLayout.nodes);
     expect(reparsed.doc.edges).toEqual(withLayout.edges);
+    expect(reparsed.doc.flows).toEqual(withLayout.flows);
+    expect(reparsed.doc.flows.length).toBe(2);
+    expect(reparsed.doc.flows[0]?.tour.length).toBe(2);
+    expect(reparsed.doc.flows[1]?.tour.length).toBe(2);
     expect(reparsed.doc.cards).toEqual(withLayout.cards);
     expect(reparsed.doc.tour).toEqual(withLayout.tour);
     expect(reparsed.doc.layoutOverrides).toEqual(withLayout.layoutOverrides);

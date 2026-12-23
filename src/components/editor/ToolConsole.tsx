@@ -18,7 +18,13 @@ const EXAMPLE_INPUTS: Record<string, string> = {
   viz_set_card:
     '{\n  "targetId": "worker",\n  "markdown": "### Ingest Worker\\nValidates payloads and strips PII at the edge."\n}',
   viz_upsert_tour_step:
-    '{\n  "id": "step-cache",\n  "title": "Edge Cache Lookup",\n  "target": ["worker", "cache"],\n  "narration": "Hot responses are served directly from Cloudflare KV."\n}',
+    '{\n  "id": "step-cache",\n  "flowId": "ticket-ingest",\n  "title": "Edge Cache Lookup",\n  "target": ["worker", "cache"],\n  "narration": "Hot responses are served directly from Cloudflare KV."\n}',
+  viz_upsert_flow:
+    '{\n  "id": "billing-sync",\n  "label": "Billing Sync",\n  "color": "#0F766E"\n}',
+  viz_assign_flows:
+    '{\n  "flowIds": ["ticket-ingest"],\n  "nodeIds": ["worker", "triage"],\n  "mode": "add"\n}',
+  viz_set_active_flows:
+    '{\n  "flowIds": ["p0-escalation"],\n  "displayMode": "isolate"\n}',
   viz_auto_layout: '{\n  "direction": "RIGHT"\n}',
   viz_focus_target: '{\n  "target": ["portal", "worker"]\n}',
   viz_control_tour: '{\n  "action": "play",\n  "stepIndex": 0\n}',

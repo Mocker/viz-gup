@@ -297,8 +297,17 @@ export interface VizLayoutOverrides {
   regions: Record<string, { x: number; y: number; width?: number; height?: number }>;
 }
 
+export interface VizFlow {
+  id: string;
+  label: string;
+  description?: string;
+  color?: string;
+  displayMode?: 'isolate' | 'dim-others'; // hide non-flow nodes or dim them for context
+  tour: VizTourStep[]; // each flow can have its own narrated camera walkthrough
+}
+
 export interface VizDocument {
-  version: '0.1';
+  version: '0.1' | '0.2';
   meta: {
     title: string;
     description?: string;
@@ -307,10 +316,11 @@ export interface VizDocument {
     voiceover?: { provider: 'web-speech' | 'audio' | 'off'; voice?: string; rate?: number };
   };
   regions: VizRegion[];
-  nodes: VizNode[];
-  edges: VizEdge[];
+  nodes: (VizNode & { flows?: string[] })[];
+  edges: (VizEdge & { flows?: string[] })[];
+  flows: VizFlow[]; // named workflow overlays + per-flow walkthroughs on the shared canvas
   cards: Record<string, VizCard>;
-  tour: VizTourStep[];
+  tour: VizTourStep[]; // default/overview walkthrough (backward compatible)
   layoutOverrides: VizLayoutOverrides;
 }
 ```

@@ -49,6 +49,64 @@ function extractFencedBlock(
   };
 }
 
+function parseTourSteps(
+  content: string,
+  sectionLabel: string,
+  errors: ParseDiagnostic[]
+): Record<string, unknown>[] {
+  const steps: Record<string, unknown>[] = [];
+  const stepParts = content.split(/(?=^###\s+)/m);
+  let stepIdx = 0;
+
+  for (const stepPart of stepParts) {
+    const stepHeader = /^###\s+([^\n]+)\n?([\s\S]*)$/.exec(stepPart.trim());
+    if (!stepHeader) continue;
+    const rawStepHeading = (stepHeader[1] ?? '').trim();
+    const stepContent = (stepHeader[2] ?? '').trim();
+    const stepId = rawStepHeading.startsWith('step:')
+      ? rawStepHeading.slice('step:'.length).trim()
+      : `step-${stepIdx + 1}`;
+    stepIdx += 1;
+
+    let stepMeta: Record<string, unknown> = {};
+    let narration = stepContent;
+
+    const yamlMatch = /^```ya?ml[ \t]*\n([\s\S]*?)```\s*/.exec(stepContent);
+    if (yamlMatch) {
+      const parsedStepYaml = parseYamlSafe(
+        yamlMatch[1] ?? '',
+        `${sectionLabel}:${stepId}`,
+        1,
+        errors
+      );
+      if (parsedStepYaml && typeof parsedStepYaml === 'object' && !Array.isArray(parsedStepYaml)) {
+        stepMeta = parsedStepYaml as Record<string, unknown>;
+      }
+      narration = stepContent.slice(yamlMatch[0].length).trim();
+    }
+
+    const rawTarget = stepMeta.target;
+    const target = Array.isArray(rawTarget)
+      ? rawTarget
+      : typeof rawTarget === 'string' && rawTarget.trim()
+        ? [rawTarget.trim()]
+        : [];
+
+    steps.push({
+      ...stepMeta,
+      id: stepId,
+      title:
+        typeof stepMeta.title === 'string' && stepMeta.title.trim()
+          ? stepMeta.title.trim()
+          : stepId,
+      target,
+      narration,
+    });
+  }
+
+  return steps;
+}
+
 export function parseVizMarkdown(markdown: string): ParseResult {
   const errors: ParseDiagnostic[] = [];
   const normalized = markdown.replace(/\r\n/g, '\n');
@@ -68,7 +126,6 @@ export function parseVizMarkdown(markdown: string): ParseResult {
     body = normalized.slice(bodyOffset);
   }
 
-  // Fallback title from first H1 if omitted in frontmatter
   const h1Match = /^#\s+(.+)$/m.exec(body);
   const title =
     typeof frontmatter.title === 'string' && frontmatter.title.trim().length > 0
@@ -79,6 +136,7 @@ export function parseVizMarkdown(markdown: string): ParseResult {
   let regions: unknown[] = [];
   let nodes: unknown[] = [];
   let edges: unknown[] = [];
+  let flows: Record<string, unknown>[] = [];
 
   const graphBlock = extractFencedBlock(body, 'viz-graph');
   if (graphBlock) {
@@ -92,6 +150,11 @@ export function parseVizMarkdown(markdown: string): ParseResult {
       const rec = graphData as Record<string, unknown>;
       if (Array.isArray(rec.regions)) regions = rec.regions;
       if (Array.isArray(rec.nodes)) nodes = rec.nodes;
+      if (Array.isArray(rec.flows)) {
+        flows = rec.flows
+          .filter((f): f is Record<string, unknown> => Boolean(f && typeof f === 'object'))
+          .map((f) => ({ ...f, tour: Array.isArray(f.tour) ? f.tour : [] }));
+      }
       if (Array.isArray(rec.edges)) {
         edges = rec.edges.map((edge, idx) => {
           if (edge && typeof edge === 'object' && !Array.isArray(edge)) {
@@ -126,17 +189,15 @@ export function parseVizMarkdown(markdown: string): ParseResult {
     }
   }
 
-  // Remove viz-graph and viz-layout blocks before scanning ## sections
   let sectionBody = body;
   if (graphBlock) sectionBody = sectionBody.replace(graphBlock.fullMatch, '');
   if (layoutBlock) sectionBody = sectionBody.replace(layoutBlock.fullMatch, '');
 
-  // 4. Parse ## card:<id> and ## tour sections
+  // 4. Parse ## card:<id>, ## tour, and ## tour:<flow-id> sections
   const cards: Record<string, { targetId: string; markdown: string }> = {};
   const tour: Record<string, unknown>[] = [];
+  const flowTourMap = new Map<string, Record<string, unknown>[]>();
 
-  const sectionRegex = /^##\s+([^\n]+)\n([\s\S]*?)(?=^##\s+|\Z)/gm;
-  // JS regex doesn't support \Z, use (?=^##\s+|(?![\s\S]))
   const h2Parts = sectionBody.split(/(?=^##\s+)/m);
 
   for (const part of h2Parts) {
@@ -154,65 +215,44 @@ export function parseVizMarkdown(markdown: string): ParseResult {
         };
       }
     } else if (heading.toLowerCase() === 'tour') {
-      const stepParts = content.split(/(?=^###\s+)/m);
-      let stepIdx = 0;
-      for (const stepPart of stepParts) {
-        const stepHeader = /^###\s+([^\n]+)\n?([\s\S]*)$/.exec(stepPart.trim());
-        if (!stepHeader) continue;
-        const rawStepHeading = (stepHeader[1] ?? '').trim();
-        const stepContent = (stepHeader[2] ?? '').trim();
-        const stepId = rawStepHeading.startsWith('step:')
-          ? rawStepHeading.slice('step:'.length).trim()
-          : `step-${stepIdx + 1}`;
-        stepIdx += 1;
-
-        let stepMeta: Record<string, unknown> = {};
-        let narration = stepContent;
-
-        const yamlMatch = /^```ya?ml[ \t]*\n([\s\S]*?)```\s*/.exec(stepContent);
-        if (yamlMatch) {
-          const parsedStepYaml = parseYamlSafe(
-            yamlMatch[1] ?? '',
-            `tour:${stepId}`,
-            1,
-            errors
-          );
-          if (parsedStepYaml && typeof parsedStepYaml === 'object' && !Array.isArray(parsedStepYaml)) {
-            stepMeta = parsedStepYaml as Record<string, unknown>;
-          }
-          narration = stepContent.slice(yamlMatch[0].length).trim();
-        }
-
-        const rawTarget = stepMeta.target;
-        const target = Array.isArray(rawTarget)
-          ? rawTarget
-          : typeof rawTarget === 'string' && rawTarget.trim()
-            ? [rawTarget.trim()]
-            : [];
-
-        tour.push({
-          ...stepMeta,
-          id: stepId,
-          title:
-            typeof stepMeta.title === 'string' && stepMeta.title.trim()
-              ? stepMeta.title.trim()
-              : stepId,
-          target,
-          narration,
-        });
+      tour.push(...parseTourSteps(content, 'tour', errors));
+    } else if (heading.toLowerCase().startsWith('tour:')) {
+      const flowId = heading.slice('tour:'.length).trim();
+      if (flowId) {
+        const parsedSteps = parseTourSteps(content, `tour:${flowId}`, errors);
+        const existing = flowTourMap.get(flowId) ?? [];
+        flowTourMap.set(flowId, [...existing, ...parsedSteps]);
       }
     }
   }
 
-  // Silence unused regex helper warning
-  void sectionRegex;
+  // Attach parsed ## tour:<flow-id> steps onto matching flows (or auto-create flow stub)
+  for (const [flowId, steps] of flowTourMap.entries()) {
+    const existingFlow = flows.find((f) => f.id === flowId);
+    if (existingFlow) {
+      existingFlow.tour = steps;
+    } else {
+      flows.push({
+        id: flowId,
+        label: flowId,
+        tour: steps,
+      });
+    }
+  }
 
   if (errors.length > 0) {
     return { ok: false, errors };
   }
 
   const candidate = {
-    version: frontmatter.viz === '0.1' || frontmatter.viz === undefined ? '0.1' : frontmatter.viz,
+    version:
+      frontmatter.viz === '0.1' || frontmatter.viz === '0.2'
+        ? frontmatter.viz
+        : frontmatter.viz === undefined
+          ? flows.length > 0
+            ? '0.2'
+            : '0.1'
+          : frontmatter.viz,
     meta: {
       title,
       description:
@@ -224,6 +264,7 @@ export function parseVizMarkdown(markdown: string): ParseResult {
     regions,
     nodes,
     edges,
+    flows,
     cards,
     tour,
     layoutOverrides,

@@ -256,9 +256,10 @@ export const VIZ_WEBMCP_TOOLS: VizToolDefinition[] = [
 
   defineTool({
     name: 'viz_upsert_tour_step',
-    description: 'Adds or updates a walkthrough camera step with narration and visual effects.',
+    description: 'Adds or updates a walkthrough camera step on the overview tour or a specific Flow.',
     inputSchema: z.object({
       id: z.string().min(1),
+      flowId: z.string().optional(),
       title: z.string().min(1),
       target: z.array(z.string().min(1)).min(1),
       highlightEdges: z.array(z.string()).optional(),
@@ -270,17 +271,93 @@ export const VIZ_WEBMCP_TOOLS: VizToolDefinition[] = [
     }),
     outputSchema: OkStatusSchema,
     annotations: { readOnlyHint: false },
-    async execute(step) {
-      useVizStore.getState().mutateDoc((doc) => {
-        const exists = doc.tour.some((s) => s.id === step.id);
-        return {
-          ...doc,
-          tour: exists
-            ? doc.tour.map((s) => (s.id === step.id ? { ...s, ...step } : s))
-            : [...doc.tour, step],
-        };
-      });
-      return { ok: true, message: `Upserted tour step "${step.id}".` };
+    async execute({ flowId, ...step }) {
+      useVizStore.getState().addTourStep(step, flowId ?? null);
+      return {
+        ok: true,
+        message: flowId
+          ? `Upserted tour step "${step.id}" on flow "${flowId}".`
+          : `Upserted tour step "${step.id}".`,
+      };
+    },
+  }),
+
+  defineTool({
+    name: 'viz_upsert_flow',
+    description: 'Creates or updates a named workflow Flow on the shared architecture canvas.',
+    inputSchema: z.object({
+      id: z.string().min(1),
+      label: z.string().min(1),
+      description: z.string().optional(),
+      color: z.string().optional(),
+      displayMode: z.enum(['isolate', 'dim-others']).optional().default('isolate'),
+    }),
+    outputSchema: OkStatusSchema,
+    annotations: { readOnlyHint: false },
+    async execute(flow) {
+      useVizStore.getState().upsertFlow(flow);
+      return { ok: true, message: `Upserted flow "${flow.id}".` };
+    },
+  }),
+
+  defineTool({
+    name: 'viz_assign_flows',
+    description: 'Assigns one or more Flows to specified nodes, edges, or regions.',
+    inputSchema: z.object({
+      flowIds: z.array(z.string().min(1)),
+      nodeIds: z.array(z.string()).optional().default([]),
+      edgeIds: z.array(z.string()).optional().default([]),
+      regionIds: z.array(z.string()).optional().default([]),
+      mode: z.enum(['add', 'replace', 'remove']).optional().default('add'),
+    }),
+    outputSchema: OkStatusSchema,
+    annotations: { readOnlyHint: false },
+    async execute({ flowIds, nodeIds, edgeIds, regionIds, mode }) {
+      const nSet = new Set(nodeIds);
+      const eSet = new Set(edgeIds);
+      const rSet = new Set(regionIds);
+      const updateList = (current?: string[]) => {
+        if (mode === 'replace') return [...flowIds];
+        const next = new Set(current ?? []);
+        for (const f of flowIds) {
+          if (mode === 'remove') next.delete(f);
+          else next.add(f);
+        }
+        return Array.from(next);
+      };
+
+      useVizStore.getState().mutateDoc((doc) => ({
+        ...doc,
+        nodes: doc.nodes.map((n) => (nSet.has(n.id) ? { ...n, flows: updateList(n.flows) } : n)),
+        edges: doc.edges.map((e) => (eSet.has(e.id) ? { ...e, flows: updateList(e.flows) } : e)),
+        regions: doc.regions.map((r) =>
+          rSet.has(r.id) ? { ...r, flows: updateList(r.flows) } : r
+        ),
+      }));
+      return { ok: true, message: `Updated flow membership (${mode}) for ${flowIds.join(', ')}.` };
+    },
+  }),
+
+  defineTool({
+    name: 'viz_set_active_flows',
+    description: 'Toggles which Flows are currently displayed on the canvas (empty array shows full architecture).',
+    inputSchema: z.object({
+      flowIds: z.array(z.string()),
+      displayMode: z.enum(['isolate', 'dim-others']).optional(),
+    }),
+    outputSchema: OkStatusSchema,
+    annotations: { readOnlyHint: false },
+    async execute({ flowIds, displayMode }) {
+      const store = useVizStore.getState();
+      store.setActiveFlowIds(flowIds);
+      if (displayMode) store.setFlowDisplayMode(displayMode);
+      return {
+        ok: true,
+        message:
+          flowIds.length === 0
+            ? 'Showing full architecture.'
+            : `Active flows set to: ${flowIds.join(', ')}.`,
+      };
     },
   }),
 
@@ -325,27 +402,29 @@ export const VIZ_WEBMCP_TOOLS: VizToolDefinition[] = [
 
   defineTool({
     name: 'viz_control_tour',
-    description: 'Controls interactive walkthrough playback (play, pause, next, prev, goto, exit).',
+    description: 'Controls interactive walkthrough playback (play, pause, next, prev, goto, exit) for the overview or a specific Flow.',
     inputSchema: z.object({
       action: z.enum(['play', 'pause', 'next', 'prev', 'goto', 'exit']),
       stepIndex: z.number().int().min(0).optional(),
+      flowId: z.string().nullable().optional(),
     }),
     outputSchema: OkStatusSchema,
     annotations: { readOnlyHint: false },
-    async execute({ action, stepIndex }) {
+    async execute({ action, stepIndex, flowId }) {
       const store = useVizStore.getState();
       if (action === 'play') {
-        store.startTour(stepIndex ?? store.activeStepIndex);
+        store.startTour(stepIndex ?? store.activeStepIndex, flowId);
         if (!useVizStore.getState().tourPlaying) store.toggleTourPlaying();
       } else if (action === 'pause') {
         if (store.tourPlaying) store.toggleTourPlaying();
       } else if (action === 'next') {
-        if (!store.tourActive) store.startTour(0);
+        if (!store.tourActive) store.startTour(0, flowId);
         else store.nextStep();
       } else if (action === 'prev') {
         store.prevStep();
       } else if (action === 'goto') {
-        store.goToStep(stepIndex ?? 0);
+        if (flowId !== undefined) store.startTour(stepIndex ?? 0, flowId);
+        else store.goToStep(stepIndex ?? 0);
       } else if (action === 'exit') {
         store.stopTour();
       }
@@ -363,7 +442,7 @@ export const VIZ_WEBMCP_TOOLS: VizToolDefinition[] = [
     annotations: { readOnlyHint: false, consequentialHint: true },
     async execute({ title }) {
       const blank: VizDocument = {
-        version: '0.1',
+        version: '0.2',
         meta: {
           title,
           theme: 'paper',
@@ -372,11 +451,13 @@ export const VIZ_WEBMCP_TOOLS: VizToolDefinition[] = [
         regions: [],
         nodes: [],
         edges: [],
+        flows: [],
         cards: {},
         tour: [],
         layoutOverrides: { nodes: {}, regions: {} },
       };
       useVizStore.getState().stopTour();
+      useVizStore.getState().setActiveFlowIds([]);
       useVizStore.getState().mutateDoc(() => blank);
       return { ok: true, message: `Cleared canvas ("${title}").` };
     },

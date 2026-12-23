@@ -18,7 +18,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
-import { useVizStore } from '@/core/store';
+import { getActiveTourSteps, useVizStore } from '@/core/store';
 import { getDefaultNodeSize } from '@/core/layout';
 import { RegionNode } from './nodes/RegionNode';
 import { ArchNode } from './nodes/ArchNode';
@@ -48,6 +48,9 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
   const selectedId = useVizStore((s) => s.selectedId);
   const tourActive = useVizStore((s) => s.tourActive);
   const activeStepIndex = useVizStore((s) => s.activeStepIndex);
+  const activeTourFlowId = useVizStore((s) => s.activeTourFlowId);
+  const activeFlowIds = useVizStore((s) => s.activeFlowIds);
+  const flowDisplayMode = useVizStore((s) => s.flowDisplayMode);
   const pinNodePosition = useVizStore((s) => s.pinNodePosition);
   const pinRegionPosition = useVizStore((s) => s.pinRegionPosition);
   const connectEdge = useVizStore((s) => s.connectEdge);
@@ -57,12 +60,56 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([]);
   const regionIdSet = useMemo(() => new Set(doc.regions.map((r) => r.id)), [doc.regions]);
 
-  const activeStep = tourActive ? doc.tour[activeStepIndex] : undefined;
-  const shouldDimOthers = Boolean(
+  const activeTourSteps = useMemo(
+    () => getActiveTourSteps(doc, activeTourFlowId),
+    [doc, activeTourFlowId]
+  );
+  const activeStep = tourActive ? activeTourSteps[activeStepIndex] : undefined;
+  const shouldDimTourOthers = Boolean(
     activeStep && (activeStep.effect === 'spotlight' || activeStep.effect === 'dim-others')
   );
 
-  // Determine which region and node IDs are in focus for the active tour step
+  // Flow membership sets when one or more Flows are toggled on
+  const isFilteringFlows = activeFlowIds.length > 0;
+  const { flowNodeIds, flowRegionIds, flowEdgeIds } = useMemo(() => {
+    const fNodes = new Set<string>();
+    const fRegions = new Set<string>();
+    const fEdges = new Set<string>();
+
+    if (!isFilteringFlows) {
+      return { flowNodeIds: fNodes, flowRegionIds: fRegions, flowEdgeIds: fEdges };
+    }
+
+    const activeSet = new Set(activeFlowIds);
+
+    for (const node of doc.nodes) {
+      if (node.flows?.some((f) => activeSet.has(f))) {
+        fNodes.add(node.id);
+        if (node.region) fRegions.add(node.region);
+      }
+    }
+
+    for (const region of doc.regions) {
+      if (region.flows?.some((f) => activeSet.has(f))) {
+        fRegions.add(region.id);
+      }
+    }
+
+    for (const edge of doc.edges) {
+      const taggedMatch = edge.flows?.some((f) => activeSet.has(f));
+      const implicitMatch =
+        (!edge.flows || edge.flows.length === 0) &&
+        fNodes.has(edge.from) &&
+        fNodes.has(edge.to);
+      if (taggedMatch || implicitMatch) {
+        fEdges.add(edge.id);
+      }
+    }
+
+    return { flowNodeIds: fNodes, flowRegionIds: fRegions, flowEdgeIds: fEdges };
+  }, [isFilteringFlows, activeFlowIds, doc.nodes, doc.regions, doc.edges]);
+
+  // Tour step focus sets
   const { focusedNodeIds, focusedRegionIds, highlightedEdgeIds } = useMemo(() => {
     const fNodes = new Set<string>();
     const fRegions = new Set<string>();
@@ -91,25 +138,30 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
 
     // 1. Regions must precede child nodes in React Flow
     for (const region of doc.regions) {
+      const inFlow = !isFilteringFlows || flowRegionIds.has(region.id);
+      const hiddenByFlow = isFilteringFlows && flowDisplayMode === 'isolate' && !inFlow;
+      const dimmedByFlow = isFilteringFlows && flowDisplayMode === 'dim-others' && !inFlow;
+      const dimmedByTour = shouldDimTourOthers && !focusedRegionIds.has(region.id);
+
       const box = layout.regions[region.id] ?? { x: 0, y: 0, width: 260, height: 180 };
       const flowId = `region:${region.id}`;
       const parentRegionId =
         region.parentRegion && regionIdSet.has(region.parentRegion)
           ? `region:${region.parentRegion}`
           : undefined;
-      const dimmed = shouldDimOthers && !focusedRegionIds.has(region.id);
 
       result.push({
         id: flowId,
         type: 'region',
         position: { x: box.x, y: box.y },
         parentId: parentRegionId,
+        hidden: hiddenByFlow,
         selected: !readOnly && selectedId === flowId,
         draggable: !readOnly && !tourActive,
         style: {
           width: box.width,
           height: box.height,
-          opacity: dimmed ? 0.25 : 1,
+          opacity: dimmedByFlow || dimmedByTour ? 0.22 : 1,
           transition: 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)',
         },
         zIndex: 0,
@@ -122,6 +174,11 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
 
     // 2. Architecture, wireframe, and primitive nodes
     for (const node of doc.nodes) {
+      const inFlow = !isFilteringFlows || flowNodeIds.has(node.id);
+      const hiddenByFlow = isFilteringFlows && flowDisplayMode === 'isolate' && !inFlow;
+      const dimmedByFlow = isFilteringFlows && flowDisplayMode === 'dim-others' && !inFlow;
+      const dimmedByTour = shouldDimTourOthers && !focusedNodeIds.has(node.id);
+
       const defaults = getDefaultNodeSize(node);
       const box = layout.nodes[node.id] ?? {
         x: 0,
@@ -133,7 +190,6 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
         node.region && regionIdSet.has(node.region)
           ? `region:${node.region}`
           : undefined;
-      const dimmed = shouldDimOthers && !focusedNodeIds.has(node.id);
 
       const reactFlowType =
         node.type === 'wireframe'
@@ -148,12 +204,13 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
         position: { x: box.x, y: box.y },
         parentId,
         extent: parentId ? 'parent' : undefined,
+        hidden: hiddenByFlow,
         selected: !readOnly && selectedId === node.id,
         draggable: !readOnly && !tourActive,
         style: {
           width: box.width,
           height: box.height,
-          opacity: dimmed ? 0.22 : 1,
+          opacity: dimmedByFlow || dimmedByTour ? 0.22 : 1,
           transition: 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)',
         },
         zIndex: 10,
@@ -174,9 +231,13 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
     regionIdSet,
     readOnly,
     tourActive,
-    shouldDimOthers,
+    shouldDimTourOthers,
     focusedNodeIds,
     focusedRegionIds,
+    isFilteringFlows,
+    flowDisplayMode,
+    flowNodeIds,
+    flowRegionIds,
   ]);
 
   useEffect(() => {
@@ -186,15 +247,20 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
   const flowEdges: Edge[] = useMemo(
     () =>
       doc.edges.map((edge) => {
+        const inFlow = !isFilteringFlows || flowEdgeIds.has(edge.id);
+        const hiddenByFlow = isFilteringFlows && flowDisplayMode === 'isolate' && !inFlow;
+        const dimmedByFlow = isFilteringFlows && flowDisplayMode === 'dim-others' && !inFlow;
+
         const labelParts = [edge.label, edge.protocol].filter(Boolean);
         const highlighted = tourActive && highlightedEdgeIds.has(edge.id);
-        const dimmed = shouldDimOthers && !highlighted;
+        const dimmed = dimmedByFlow || (shouldDimTourOthers && !highlighted);
 
         return {
           id: edge.id,
           source: edge.from,
           target: edge.to,
           type: 'animatedFlow',
+          hidden: hiddenByFlow,
           zIndex: highlighted ? 25 : 20,
           data: {
             label: labelParts.length > 0 ? labelParts.join(' · ') : undefined,
@@ -214,10 +280,19 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
                 },
         };
       }),
-    [doc.edges, tourActive, highlightedEdgeIds, shouldDimOthers, activeStep?.edgeAnimation]
+    [
+      doc.edges,
+      tourActive,
+      highlightedEdgeIds,
+      shouldDimTourOthers,
+      activeStep?.edgeAnimation,
+      isFilteringFlows,
+      flowDisplayMode,
+      flowEdgeIds,
+    ]
   );
 
-  // Camera controller: smoothly frame active tour step targets, or fit all when not in tour
+  // Camera controller: smoothly frame active tour step, isolated flow, or full graph
   useEffect(() => {
     if (isLayingOut) return;
     const hasBoxes =
@@ -226,14 +301,20 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
 
     const timer = setTimeout(() => {
       if (tourActive && activeStep) {
-        const targetFlowIds = activeStep.target.map((id) =>
-          regionIdSet.has(id) ? `region:${id}` : id
-        );
-        const nodesToFrame = targetFlowIds.map((id) => ({ id }));
+        const nodesToFrame = activeStep.target.map((id) => ({
+          id: regionIdSet.has(id) ? `region:${id}` : id,
+        }));
         void fitView({
           nodes: nodesToFrame,
           padding: activeStep.padding ?? 0.28,
           duration: activeStep.transitionMs ?? 800,
+        });
+      } else if (isFilteringFlows && flowNodeIds.size > 0) {
+        const nodesToFrame = Array.from(flowNodeIds).map((id) => ({ id }));
+        void fitView({
+          nodes: nodesToFrame,
+          padding: 0.22,
+          duration: 360,
         });
       } else {
         void fitView({ padding: 0.16, duration: 280 });
@@ -241,7 +322,17 @@ function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
     }, 60);
 
     return () => clearTimeout(timer);
-  }, [isLayingOut, doc.meta.title, tourActive, activeStep, regionIdSet, fitView, layout]);
+  }, [
+    isLayingOut,
+    doc.meta.title,
+    tourActive,
+    activeStep,
+    isFilteringFlows,
+    flowNodeIds,
+    regionIdSet,
+    fitView,
+    layout,
+  ]);
 
   const focusRequest = useVizStore((s) => s.focusRequest);
 

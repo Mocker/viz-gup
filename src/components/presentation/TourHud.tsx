@@ -8,7 +8,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useVizStore } from '@/core/store';
+import { getActiveTourSteps, useVizStore } from '@/core/store';
 import { loadStepAudioBlob } from '@/core/storage';
 import { voiceover } from './VoiceoverEngine';
 
@@ -21,6 +21,7 @@ export function TourHud({ allowExit = true }: TourHudProps) {
   const tourActive = useVizStore((s) => s.tourActive);
   const tourPlaying = useVizStore((s) => s.tourPlaying);
   const activeStepIndex = useVizStore((s) => s.activeStepIndex);
+  const activeTourFlowId = useVizStore((s) => s.activeTourFlowId);
   const voiceoverEnabled = useVizStore((s) => s.voiceoverEnabled);
   const nextStep = useVizStore((s) => s.nextStep);
   const prevStep = useVizStore((s) => s.prevStep);
@@ -30,7 +31,8 @@ export function TourHud({ allowExit = true }: TourHudProps) {
   const stopTour = useVizStore((s) => s.stopTour);
 
   const objectUrlRef = useRef<string | null>(null);
-  const step = tourActive ? doc.tour[activeStepIndex] : undefined;
+  const steps = getActiveTourSteps(doc, activeTourFlowId);
+  const step = tourActive ? steps[activeStepIndex] : undefined;
 
   // Keyboard navigation while tour is active
   useEffect(() => {
@@ -121,7 +123,7 @@ export function TourHud({ allowExit = true }: TourHudProps) {
     nextStep,
   ]);
 
-  if (!tourActive || doc.tour.length === 0) return null;
+  if (!tourActive || steps.length === 0) return null;
 
   return (
     <div
@@ -155,7 +157,7 @@ export function TourHud({ allowExit = true }: TourHudProps) {
       <button
         type="button"
         onClick={nextStep}
-        disabled={activeStepIndex >= doc.tour.length - 1}
+        disabled={activeStepIndex >= steps.length - 1}
         aria-label="Next step"
         className="rounded-full p-1.5 text-ink transition-colors duration-150 hover:bg-paper-subtle disabled:opacity-35"
       >
@@ -166,7 +168,7 @@ export function TourHud({ allowExit = true }: TourHudProps) {
 
       {/* Step progress dots */}
       <div className="flex items-center gap-1.5 px-1">
-        {doc.tour.map((s, idx) => (
+        {steps.map((s, idx) => (
           <button
             key={s.id}
             type="button"

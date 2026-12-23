@@ -1,14 +1,22 @@
 import { useMemo } from 'react';
 import { FileText } from 'lucide-react';
-import { useVizStore } from '@/core/store';
+import { getActiveTourSteps, useVizStore } from '@/core/store';
 import { renderSafeMarkdown } from '@/core/markdown';
 
 export function NarrativeOverlay() {
   const doc = useVizStore((s) => s.doc);
   const tourActive = useVizStore((s) => s.tourActive);
   const activeStepIndex = useVizStore((s) => s.activeStepIndex);
+  const activeTourFlowId = useVizStore((s) => s.activeTourFlowId);
 
-  const step = tourActive ? doc.tour[activeStepIndex] : undefined;
+  const steps = useMemo(
+    () => getActiveTourSteps(doc, activeTourFlowId),
+    [doc, activeTourFlowId]
+  );
+  const activeFlow = activeTourFlowId
+    ? doc.flows.find((f) => f.id === activeTourFlowId)
+    : undefined;
+  const step = tourActive ? steps[activeStepIndex] : undefined;
 
   const narrationHtml = useMemo(
     () => (step?.narration ? renderSafeMarkdown(step.narration) : ''),
@@ -31,9 +39,19 @@ export function NarrativeOverlay() {
         className="pointer-events-auto max-w-lg rounded-lg border border-rule-strong bg-paper-card/96 p-4 shadow-[0_14px_36px_-18px_rgba(20,20,19,0.28)] backdrop-blur-sm"
       >
         <div className="flex items-baseline justify-between gap-4">
-          <h2 className="text-base font-semibold text-ink">{step.title}</h2>
+          <div className="min-w-0">
+            {activeFlow && (
+              <p
+                className="mb-0.5 text-xs font-medium"
+                style={{ color: activeFlow.color ?? '#1D4ED8' }}
+              >
+                {activeFlow.label}
+              </p>
+            )}
+            <h2 className="text-base font-semibold text-ink">{step.title}</h2>
+          </div>
           <span className="shrink-0 font-mono text-xs text-ink-muted tabular-nums">
-            {activeStepIndex + 1} / {doc.tour.length}
+            {activeStepIndex + 1} / {steps.length}
           </span>
         </div>
 

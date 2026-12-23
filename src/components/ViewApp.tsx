@@ -5,6 +5,7 @@ import { decodeShareHash } from '@/core/share';
 import { downloadVizFile, uploadVizFile } from '@/core/storage';
 import { DEFAULT_TEMPLATE } from '@/core/templates';
 import { VizCanvas } from './canvas/VizCanvas';
+import { FlowsBar } from './canvas/FlowsBar';
 import { NarrativeOverlay } from './presentation/NarrativeOverlay';
 import { TourHud } from './presentation/TourHud';
 import { registerWebMcpTools } from '@/webmcp/adapter';
@@ -115,6 +116,7 @@ export default function ViewApp() {
       ) : (
         <section aria-label="Walkthrough viewer" className="relative min-h-0 flex-1">
           <VizCanvas readOnly={true} />
+          <FlowsBar readOnly={true} />
           <NarrativeOverlay />
           <TourHud allowExit={true} />
         </section>

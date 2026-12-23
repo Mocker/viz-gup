@@ -126,11 +126,30 @@ viz-gup/
 
 ---
 
-### Phase 4: Ecosystem & Optional Cloud Extensions (Post-v1 / Future)
-**Goal**: Optional capabilities once the purely client-side v1 is battle-tested.
+### Phase 3.5: Flows & Multi-Flow Walkthroughs (Next Milestone)
+**Goal**: Support a single master architecture `.viz.md` canvas where components belong to one or more toggleable **Flows**, each with its own attached camera walkthrough animation.
 
-- [ ] **Local MCP Bridge CLI (`npx viz-pub-mcp`)**: Bridges local desktop agents (Claude Desktop, Cursor, Antigravity) to a live `viz.gup.io` browser tab over `localhost` WebSocket.
-- [ ] **Video / WebM Walkthrough Recorder**: Client-side `MediaRecorder` + `getDisplayMedia`/canvas capture to export a walkthrough directly as an `.mp4`/`.webm` video.
+- [ ] Extend `.viz.md` schema, parser, and serializer:
+  - Optional `flows: [flow-id, ...]` membership on nodes, regions, and edges.
+  - Top-level `flows:` registry in `viz-graph` (`id`, `label`, `color`, `displayMode`).
+  - Per-flow walkthrough sections (`## tour:<flow-id>` alongside default `## tour`) so multiple narrated walkthroughs live inside the same `.viz.md` file.
+- [ ] Add **Flows Toggle Bar / Panel** in Studio & Viewer:
+  - Toggle `Full Architecture` or one/more individual Flows on/off.
+  - Switch between **Isolate** (show only selected Flow elements) and **Dim others** (keep dimmed master architecture context).
+  - Assign/unassign selected nodes & edges to Flows directly from the Inspector drawer.
+- [ ] **Per-Flow Presentation & Authoring**:
+  - Pick which Flow's walkthrough to play (`Present: Ticket Ingest`, `Present: P0 Escalation`, etc.).
+  - Visually save/record step-through animations onto a Flow (capture current selection/viewport + card + narration into `## tour:<flow-id>`).
+- [ ] Add WebMCP flow tools (`viz_upsert_flow`, `viz_assign_flows`, `viz_set_active_flows`) so AI agents can slice a master architecture into multiple narrated Flows automatically.
+
+---
+
+### Phase 4: Mobile Experience, Ecosystem & Optional Cloud Extensions (Future)
+**Goal**: Polish mobile/tablet ergonomics and optional cloud/CLI extensions once the core client-first workflow is battle-tested.
+
+- [ ] **Mobile & Tablet UX Overhaul**: Collapsible toolbar drawer, touch-optimized canvas gestures, bottom-sheet Inspector/Card viewer, and compact mobile Presentation HUD for `/studio` and `/view`.
+- [ ] **Local MCP Bridge CLI (`npx viz-gup-mcp`)**: Bridges local desktop agents (Claude Desktop, Cursor, Antigravity) to a live `viz.gup.io` browser tab over `localhost` WebSocket.
+- [ ] **Video / WebM Walkthrough Recorder**: Client-side `MediaRecorder` + canvas capture to export any Flow walkthrough directly as a `.webm`/`.mp4` video.
 - [ ] **Optional Cloudflare Workers + R2/D1 Backend**: Short-link hosting (`viz.gup.io/p/<slug>`), hosted audio assets, and optional real-time multiplayer via Cloudflare Durable Objects—enabled without rewriting the static frontend.
 
 ---

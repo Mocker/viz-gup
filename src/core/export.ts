@@ -155,6 +155,7 @@ export function importFromJsonCanvas(
         regions,
         nodes,
         edges,
+        flows: [],
         cards,
         tour: [],
         layoutOverrides: { nodes: layoutNodes, regions: layoutRegions },

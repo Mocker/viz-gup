@@ -11,9 +11,9 @@ export const VIZ_TEMPLATES: VizTemplate[] = [
     name: 'AI Support Triage Architecture',
     filename: 'ai-support-triage.viz.md',
     markdown: `---
-viz: "0.1"
+viz: "0.2"
 title: "AI Support Triage Architecture"
-description: "How customer tickets flow from a web portal through Cloudflare edge orchestration into Zendesk and Slack."
+description: "Master architecture with toggleable Ticket Ingestion and P0 Escalation flows."
 theme: "paper"
 layout:
   engine: "elk"
@@ -23,6 +23,14 @@ layout:
 # AI Support Triage Architecture
 
 \`\`\`viz-graph
+flows:
+  - id: ticket-ingest
+    label: "Ticket Ingestion"
+    color: "#1D4ED8"
+  - id: p0-escalation
+    label: "P0 Escalation"
+    color: "#DC2626"
+
 regions:
   - id: client-layer
     label: "Customer Touchpoints"
@@ -40,6 +48,7 @@ nodes:
     region: client-layer
     label: "Support Portal"
     platform: "Astro"
+    flows: ["ticket-ingest", "p0-escalation"]
     wireframeSpec:
       preset: "browser"
       elements:
@@ -50,24 +59,29 @@ nodes:
     region: orchestration
     label: "Ingest Worker"
     platform: "Cloudflare Workers"
+    flows: ["ticket-ingest", "p0-escalation"]
   - id: triage
     type: agent
     region: orchestration
     label: "Triage Agent"
     platform: "Gemini API"
+    flows: ["ticket-ingest", "p0-escalation"]
   - id: zendesk
     type: platform
     region: systems
     label: "Ticketing"
     platform: "Zendesk"
+    flows: ["ticket-ingest"]
   - id: slack
     type: platform
     region: systems
     label: "Escalations"
     platform: "Slack"
+    flows: ["p0-escalation"]
   - id: pii-note
     type: primitive
     label: "PII scrubbed at edge"
+    flows: ["ticket-ingest"]
     primitiveSpec:
       kind: "sticky"
       fill: "#FEF3C7"
@@ -78,22 +92,26 @@ edges:
     to: worker
     label: "POST /ticket"
     protocol: "HTTPS"
+    flows: ["ticket-ingest", "p0-escalation"]
   - id: e2
     from: worker
     to: triage
     label: "Classify & Enrich"
     protocol: "RPC"
+    flows: ["ticket-ingest", "p0-escalation"]
   - id: e3
     from: triage
     to: zendesk
     label: "Create Ticket"
     protocol: "REST"
+    flows: ["ticket-ingest"]
   - id: e4
     from: triage
     to: slack
     label: "P0 Alert"
     protocol: "Webhook"
     style: "dashed"
+    flows: ["p0-escalation"]
 \`\`\`
 
 ## card:portal
@@ -137,6 +155,46 @@ openCard: "triage"
 edgeAnimation: "pulse"
 \`\`\`
 All tickets are logged in Zendesk while P0 incidents immediately trigger a Slack escalation webhook.
+
+## tour:ticket-ingest
+
+### step:ti-1
+\`\`\`yaml
+title: "Submit Ticket"
+target: ["portal", "worker"]
+highlightEdges: ["e1"]
+openCard: "portal"
+\`\`\`
+Standard support tickets enter through the Support Portal and are sanitized at the Cloudflare edge.
+
+### step:ti-2
+\`\`\`yaml
+title: "Log in Zendesk"
+target: ["triage", "zendesk"]
+highlightEdges: ["e2", "e3"]
+openCard: "triage"
+\`\`\`
+The Triage Agent categorizes the ticket and creates a structured record in Zendesk.
+
+## tour:p0-escalation
+
+### step:p0-1
+\`\`\`yaml
+title: "Detect Critical Incident"
+target: ["worker", "triage"]
+highlightEdges: ["e2"]
+openCard: "triage"
+\`\`\`
+When the Triage Agent scores an incoming ticket as P0, it immediately triggers the incident path.
+
+### step:p0-2
+\`\`\`yaml
+title: "Page On-Call in Slack"
+target: ["triage", "slack"]
+highlightEdges: ["e4"]
+edgeAnimation: "pulse"
+\`\`\`
+A Slack webhook fires with severity context and customer impact so on-call engineers respond within minutes.
 `,
   },
   {

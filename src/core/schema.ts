@@ -30,6 +30,7 @@ export const VizRegionSchema = z.object({
   parentRegion: z.string().optional(),
   color: z.string().optional(),
   style: z.enum(['solid', 'dashed', 'glass']).optional(),
+  flows: z.array(z.string().min(1)).optional(),
 });
 
 export const VizNodeSchema = z.object({
@@ -41,6 +42,7 @@ export const VizNodeSchema = z.object({
   region: z.string().optional(),
   icon: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  flows: z.array(z.string().min(1)).optional(),
   wireframeSpec: WireframeSpecSchema.optional(),
   primitiveSpec: PrimitiveSpecSchema.optional(),
 });
@@ -53,6 +55,7 @@ export const VizEdgeSchema = z.object({
   protocol: z.string().optional(),
   direction: z.enum(['forward', 'bidirectional', 'none']).default('forward'),
   style: z.enum(['solid', 'dashed', 'dotted']).default('solid'),
+  flows: z.array(z.string().min(1)).optional(),
 });
 
 export const VizCardSchema = z.object({
@@ -77,6 +80,15 @@ export const VizTourStepSchema = z.object({
   narration: z.string().default(''),
 });
 
+export const VizFlowSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  description: z.string().optional(),
+  color: z.string().optional(),
+  displayMode: z.enum(['isolate', 'dim-others']).default('isolate'),
+  tour: z.array(VizTourStepSchema).default([]),
+});
+
 const BoxOverrideSchema = z.object({
   x: z.number(),
   y: z.number(),
@@ -90,7 +102,7 @@ export const VizLayoutOverridesSchema = z.object({
 });
 
 export const VizDocumentSchema = z.object({
-  version: z.literal('0.1').default('0.1'),
+  version: z.enum(['0.1', '0.2']).default('0.1'),
   meta: z.object({
     title: z.string().min(1),
     description: z.string().optional(),
@@ -112,6 +124,7 @@ export const VizDocumentSchema = z.object({
   regions: z.array(VizRegionSchema).default([]),
   nodes: z.array(VizNodeSchema).default([]),
   edges: z.array(VizEdgeSchema).default([]),
+  flows: z.array(VizFlowSchema).default([]),
   cards: z.record(z.string(), VizCardSchema).default({}),
   tour: z.array(VizTourStepSchema).default([]),
   layoutOverrides: VizLayoutOverridesSchema.default({ nodes: {}, regions: {} }),
@@ -123,3 +136,4 @@ export type VizNode = z.infer<typeof VizNodeSchema>;
 export type VizEdge = z.infer<typeof VizEdgeSchema>;
 export type VizCard = z.infer<typeof VizCardSchema>;
 export type VizTourStep = z.infer<typeof VizTourStepSchema>;
+export type VizFlow = z.infer<typeof VizFlowSchema>;

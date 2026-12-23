@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { temporal } from 'zundo';
-import type { VizDocument, VizEdge, VizNode, VizRegion, VizTourStep } from './schema';
+import type {
+  VizDocument,
+  VizEdge,
+  VizFlow,
+  VizNode,
+  VizRegion,
+  VizTourStep,
+} from './schema';
 import { parseVizMarkdown, type ParseDiagnostic } from './parser';
 import { serializeVizMarkdown } from './serializer';
 import { DEFAULT_TEMPLATE, type VizTemplate } from './templates';
@@ -11,7 +18,7 @@ const initialParsed = parseVizMarkdown(DEFAULT_TEMPLATE.markdown);
 const initialDoc: VizDocument = initialParsed.ok
   ? initialParsed.doc
   : {
-      version: '0.1',
+      version: '0.2',
       meta: {
         title: 'Untitled',
         theme: 'paper',
@@ -20,10 +27,22 @@ const initialDoc: VizDocument = initialParsed.ok
       regions: [],
       nodes: [],
       edges: [],
+      flows: [],
       cards: {},
       tour: [],
       layoutOverrides: { nodes: {}, regions: {} },
     };
+
+export function getActiveTourSteps(
+  doc: VizDocument,
+  activeTourFlowId: string | null
+): VizTourStep[] {
+  if (activeTourFlowId) {
+    const flow = doc.flows.find((f) => f.id === activeTourFlowId);
+    if (flow) return flow.tour;
+  }
+  return doc.tour;
+}
 
 export interface FocusRequest {
   target: string[];
@@ -56,7 +75,12 @@ export interface VizStoreState {
   tourActive: boolean;
   tourPlaying: boolean;
   activeStepIndex: number;
+  activeTourFlowId: string | null;
   voiceoverEnabled: boolean;
+
+  // Phase 3.5: Flows filtering state
+  activeFlowIds: string[];
+  flowDisplayMode: 'isolate' | 'dim-others';
 
   // Phase 3: WebMCP camera focus & live agent feedback
   focusRequest: FocusRequest | null;
@@ -80,15 +104,23 @@ export interface VizStoreState {
   setSelectedId: (id: string | null) => void;
   markSaved: (filename?: string) => void;
 
-  // Walkthrough controls
-  startTour: (stepIndex?: number) => void;
+  // Walkthrough controls (supports overview or per-flow tour)
+  startTour: (stepIndex?: number, flowId?: string | null) => void;
   stopTour: () => void;
   nextStep: () => void;
   prevStep: () => void;
   goToStep: (index: number) => void;
   toggleTourPlaying: () => void;
   toggleVoiceover: () => void;
-  addTourStep: (step: VizTourStep) => void;
+  addTourStep: (step: VizTourStep, flowId?: string | null) => void;
+
+  // Flows controls
+  toggleFlow: (flowId: string) => void;
+  setActiveFlowIds: (flowIds: string[]) => void;
+  setFlowDisplayMode: (mode: 'isolate' | 'dim-others') => void;
+  upsertFlow: (flow: Omit<VizFlow, 'tour'> & { tour?: VizTourStep[] }) => void;
+  deleteFlow: (flowId: string) => void;
+  toggleElementFlow: (elementId: string, flowId: string) => void;
 
   // WebMCP helpers
   requestCameraFocus: (target: string[], padding?: number, transitionMs?: number) => void;
@@ -121,7 +153,10 @@ export const useVizStore = create<VizStoreState>()(
       tourActive: false,
       tourPlaying: false,
       activeStepIndex: 0,
+      activeTourFlowId: null,
       voiceoverEnabled: false,
+      activeFlowIds: [],
+      flowDisplayMode: 'isolate',
       focusRequest: null,
       activeAgentTool: null,
       toolLogs: [],
@@ -159,6 +194,10 @@ export const useVizStore = create<VizStoreState>()(
             parseErrors: [],
             dirty: false,
             selectedId: null,
+            activeFlowIds: [],
+            activeTourFlowId: null,
+            tourActive: false,
+            tourPlaying: false,
           });
           void get().refreshLayout();
         } else {
@@ -293,20 +332,26 @@ export const useVizStore = create<VizStoreState>()(
       },
 
       addNode: (node, position) => {
+        const activeFlows = get().activeFlowIds;
+        const enrichedNode: VizNode =
+          activeFlows.length > 0 && (!node.flows || node.flows.length === 0)
+            ? { ...node, flows: [...activeFlows] }
+            : node;
+
         get().mutateDoc((doc) => ({
           ...doc,
-          nodes: [...doc.nodes, node],
+          nodes: [...doc.nodes, enrichedNode],
           layoutOverrides: position
             ? {
                 ...doc.layoutOverrides,
                 nodes: {
                   ...doc.layoutOverrides.nodes,
-                  [node.id]: { x: Math.round(position.x), y: Math.round(position.y) },
+                  [enrichedNode.id]: { x: Math.round(position.x), y: Math.round(position.y) },
                 },
               }
             : doc.layoutOverrides,
         }));
-        set({ selectedId: node.id });
+        set({ selectedId: enrichedNode.id });
       },
 
       addRegion: (region) => {
@@ -318,14 +363,23 @@ export const useVizStore = create<VizStoreState>()(
       },
 
       connectEdge: (edge) => {
+        const activeFlows = get().activeFlowIds;
+        const enrichedEdge: VizEdge =
+          activeFlows.length > 0 && (!edge.flows || edge.flows.length === 0)
+            ? { ...edge, flows: [...activeFlows] }
+            : edge;
+
         get().mutateDoc((doc) => {
           const exists = doc.edges.some(
-            (e) => e.from === edge.from && e.to === edge.to && e.label === edge.label
+            (e) =>
+              e.from === enrichedEdge.from &&
+              e.to === enrichedEdge.to &&
+              e.label === enrichedEdge.label
           );
           if (exists) return doc;
           return {
             ...doc,
-            edges: [...doc.edges, edge],
+            edges: [...doc.edges, enrichedEdge],
           };
         });
       },
@@ -399,13 +453,29 @@ export const useVizStore = create<VizStoreState>()(
           filename: filename ?? state.filename,
         })),
 
-      startTour: (stepIndex = 0) => {
-        const total = get().doc.tour.length;
-        if (total === 0) return;
-        const clamped = Math.max(0, Math.min(stepIndex, total - 1));
+      startTour: (stepIndex = 0, flowId = undefined) => {
+        const { doc, activeFlowIds } = get();
+        // If flowId not explicitly passed, prefer the single active flow if it has a tour
+        let targetFlowId: string | null =
+          flowId !== undefined
+            ? flowId
+            : activeFlowIds.length === 1
+              ? activeFlowIds[0]!
+              : null;
+
+        let steps = getActiveTourSteps(doc, targetFlowId);
+        if (steps.length === 0 && targetFlowId !== null) {
+          targetFlowId = null;
+          steps = doc.tour;
+        }
+        if (steps.length === 0) return;
+
+        const clamped = Math.max(0, Math.min(stepIndex, steps.length - 1));
         set({
           tourActive: true,
           tourPlaying: false,
+          activeTourFlowId: targetFlowId,
+          activeFlowIds: targetFlowId ? [targetFlowId] : activeFlowIds,
           activeStepIndex: clamped,
           selectedId: null,
         });
@@ -418,9 +488,10 @@ export const useVizStore = create<VizStoreState>()(
         }),
 
       nextStep: () => {
-        const { doc, activeStepIndex } = get();
-        if (doc.tour.length === 0) return;
-        if (activeStepIndex + 1 < doc.tour.length) {
+        const { doc, activeStepIndex, activeTourFlowId } = get();
+        const steps = getActiveTourSteps(doc, activeTourFlowId);
+        if (steps.length === 0) return;
+        if (activeStepIndex + 1 < steps.length) {
           set({ activeStepIndex: activeStepIndex + 1 });
         } else {
           set({ tourPlaying: false });
@@ -435,11 +506,12 @@ export const useVizStore = create<VizStoreState>()(
       },
 
       goToStep: (index) => {
-        const total = get().doc.tour.length;
-        if (total === 0) return;
+        const { doc, activeTourFlowId } = get();
+        const steps = getActiveTourSteps(doc, activeTourFlowId);
+        if (steps.length === 0) return;
         set({
           tourActive: true,
-          activeStepIndex: Math.max(0, Math.min(index, total - 1)),
+          activeStepIndex: Math.max(0, Math.min(index, steps.length - 1)),
         });
       },
 
@@ -454,11 +526,112 @@ export const useVizStore = create<VizStoreState>()(
           voiceoverEnabled: !state.voiceoverEnabled,
         })),
 
-      addTourStep: (step) => {
+      addTourStep: (step, flowId = null) => {
+        get().mutateDoc((doc) => {
+          if (flowId) {
+            const exists = doc.flows.some((f) => f.id === flowId);
+            if (!exists) return doc;
+            return {
+              ...doc,
+              flows: doc.flows.map((f) =>
+                f.id === flowId
+                  ? {
+                      ...f,
+                      tour: f.tour.some((s) => s.id === step.id)
+                        ? f.tour.map((s) => (s.id === step.id ? step : s))
+                        : [...f.tour, step],
+                    }
+                  : f
+              ),
+            };
+          }
+          return {
+            ...doc,
+            tour: doc.tour.some((s) => s.id === step.id)
+              ? doc.tour.map((s) => (s.id === step.id ? step : s))
+              : [...doc.tour, step],
+          };
+        });
+      },
+
+      toggleFlow: (flowId) =>
+        set((state) => {
+          const exists = state.activeFlowIds.includes(flowId);
+          const next = exists
+            ? state.activeFlowIds.filter((id) => id !== flowId)
+            : [...state.activeFlowIds, flowId];
+          return { activeFlowIds: next };
+        }),
+
+      setActiveFlowIds: (activeFlowIds) => set({ activeFlowIds }),
+
+      setFlowDisplayMode: (flowDisplayMode) => set({ flowDisplayMode }),
+
+      upsertFlow: (flow) => {
+        get().mutateDoc((doc) => {
+          const existing = doc.flows.find((f) => f.id === flow.id);
+          const nextFlow: VizFlow = {
+            id: flow.id,
+            label: flow.label,
+            description: flow.description ?? existing?.description,
+            color: flow.color ?? existing?.color ?? '#1D4ED8',
+            displayMode: flow.displayMode ?? existing?.displayMode ?? 'isolate',
+            tour: flow.tour ?? existing?.tour ?? [],
+          };
+          return {
+            ...doc,
+            version: '0.2',
+            flows: existing
+              ? doc.flows.map((f) => (f.id === flow.id ? nextFlow : f))
+              : [...doc.flows, nextFlow],
+          };
+        });
+      },
+
+      deleteFlow: (flowId) => {
         get().mutateDoc((doc) => ({
           ...doc,
-          tour: [...doc.tour, step],
+          flows: doc.flows.filter((f) => f.id !== flowId),
+          nodes: doc.nodes.map((n) =>
+            n.flows ? { ...n, flows: n.flows.filter((f) => f !== flowId) } : n
+          ),
+          edges: doc.edges.map((e) =>
+            e.flows ? { ...e, flows: e.flows.filter((f) => f !== flowId) } : e
+          ),
+          regions: doc.regions.map((r) =>
+            r.flows ? { ...r, flows: r.flows.filter((f) => f !== flowId) } : r
+          ),
         }));
+        set((state) => ({
+          activeFlowIds: state.activeFlowIds.filter((id) => id !== flowId),
+          activeTourFlowId: state.activeTourFlowId === flowId ? null : state.activeTourFlowId,
+        }));
+      },
+
+      toggleElementFlow: (elementId, flowId) => {
+        const toggleList = (list?: string[]) => {
+          const set = new Set(list ?? []);
+          if (set.has(flowId)) set.delete(flowId);
+          else set.add(flowId);
+          return Array.from(set);
+        };
+
+        if (elementId.startsWith('region:')) {
+          const regionId = elementId.slice('region:'.length);
+          get().mutateDoc((doc) => ({
+            ...doc,
+            regions: doc.regions.map((r) =>
+              r.id === regionId ? { ...r, flows: toggleList(r.flows) } : r
+            ),
+          }));
+        } else {
+          get().mutateDoc((doc) => ({
+            ...doc,
+            nodes: doc.nodes.map((n) =>
+              n.id === elementId ? { ...n, flows: toggleList(n.flows) } : n
+            ),
+          }));
+        }
       },
 
       requestCameraFocus: (target, padding, transitionMs) =>

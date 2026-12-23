@@ -32,6 +32,7 @@ import {
 } from '@/core/storage';
 import { registerWebMcpTools, type WebMcpRegistrationStatus } from '@/webmcp/adapter';
 import { VizCanvas } from './canvas/VizCanvas';
+import { FlowsBar } from './canvas/FlowsBar';
 import { MarkdownPane } from './editor/MarkdownPane';
 import { InspectorDrawer } from './editor/InspectorDrawer';
 import { ToolConsole } from './editor/ToolConsole';
@@ -281,7 +282,7 @@ export default function StudioApp() {
   };
 
   const hasFsAccess = supportsFileSystemAccess();
-  const hasTour = doc.tour.length > 0;
+  const hasTour = doc.tour.length > 0 || doc.flows.some((f) => f.tour.length > 0);
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-paper text-ink">
@@ -522,13 +523,14 @@ export default function StudioApp() {
             className="relative min-h-0 flex-1"
           >
             <VizCanvas />
+            <FlowsBar />
 
             {/* Live Agent Active indicator */}
             {activeAgentTool && (
               <div
                 role="status"
                 aria-live="polite"
-                className="pointer-events-none absolute top-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-cobalt bg-cobalt-tint px-3.5 py-1 text-xs font-medium text-cobalt shadow-xs"
+                className="pointer-events-none absolute top-14 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-cobalt bg-cobalt-tint px-3.5 py-1 text-xs font-medium text-cobalt shadow-xs"
               >
                 <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
                 <span className="font-mono">Agent running: {activeAgentTool}</span>
@@ -569,7 +571,7 @@ export default function StudioApp() {
           </span>
           <span className="tabular-nums">
             {doc.regions.length} regions · {doc.nodes.length} nodes · {doc.edges.length} edges
-            {doc.tour.length > 0 ? ` · ${doc.tour.length} tour steps` : ''}
+            {doc.flows.length > 0 ? ` · ${doc.flows.length} flows` : ''}
           </span>
         </div>
         <div className="flex items-center gap-3">

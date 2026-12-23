@@ -1,5 +1,5 @@
 import { dump } from 'js-yaml';
-import type { VizDocument, VizEdge, VizNode, VizRegion, VizTourStep } from './schema';
+import type { VizDocument, VizEdge, VizFlow, VizNode, VizRegion, VizTourStep } from './schema';
 
 function dumpYaml(obj: unknown): string {
   return dump(obj, {
@@ -10,6 +10,19 @@ function dumpYaml(obj: unknown): string {
   }).trimEnd();
 }
 
+function cleanFlow(flow: VizFlow): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    id: flow.id,
+    label: flow.label,
+  };
+  if (flow.description) out.description = flow.description;
+  if (flow.color) out.color = flow.color;
+  if (flow.displayMode && flow.displayMode !== 'isolate') {
+    out.displayMode = flow.displayMode;
+  }
+  return out;
+}
+
 function cleanRegion(region: VizRegion): Record<string, unknown> {
   const out: Record<string, unknown> = {
     id: region.id,
@@ -18,6 +31,7 @@ function cleanRegion(region: VizRegion): Record<string, unknown> {
   if (region.parentRegion) out.parentRegion = region.parentRegion;
   if (region.color) out.color = region.color;
   if (region.style) out.style = region.style;
+  if (region.flows && region.flows.length > 0) out.flows = region.flows;
   return out;
 }
 
@@ -32,6 +46,7 @@ function cleanNode(node: VizNode): Record<string, unknown> {
   if (node.platform) out.platform = node.platform;
   if (node.icon) out.icon = node.icon;
   if (node.tags && node.tags.length > 0) out.tags = node.tags;
+  if (node.flows && node.flows.length > 0) out.flows = node.flows;
   if (node.wireframeSpec) out.wireframeSpec = node.wireframeSpec;
   if (node.primitiveSpec) out.primitiveSpec = node.primitiveSpec;
   return out;
@@ -47,6 +62,7 @@ function cleanEdge(edge: VizEdge): Record<string, unknown> {
   if (edge.protocol) out.protocol = edge.protocol;
   if (edge.direction && edge.direction !== 'forward') out.direction = edge.direction;
   if (edge.style && edge.style !== 'solid') out.style = edge.style;
+  if (edge.flows && edge.flows.length > 0) out.flows = edge.flows;
   return out;
 }
 
@@ -73,12 +89,23 @@ function cleanTourStep(step: VizTourStep): Record<string, unknown> {
   return out;
 }
 
+function serializeTourSteps(heading: string, steps: VizTourStep[]): string {
+  const stepBlocks = steps.map((step) => {
+    const metaYaml = dumpYaml(cleanTourStep(step));
+    const narration = step.narration.trim();
+    return narration
+      ? `### step:${step.id}\n\`\`\`yaml\n${metaYaml}\n\`\`\`\n${narration}`
+      : `### step:${step.id}\n\`\`\`yaml\n${metaYaml}\n\`\`\``;
+  });
+  return `## ${heading}\n\n${stepBlocks.join('\n\n')}`;
+}
+
 export function serializeVizMarkdown(doc: VizDocument): string {
   const sections: string[] = [];
 
   // 1. YAML Frontmatter
   const frontmatter: Record<string, unknown> = {
-    viz: doc.version,
+    viz: doc.flows.length > 0 ? '0.2' : doc.version,
     title: doc.meta.title,
   };
   if (doc.meta.description) frontmatter.description = doc.meta.description;
@@ -96,6 +123,7 @@ export function serializeVizMarkdown(doc: VizDocument): string {
 
   // 2. viz-graph block
   const graphPayload: Record<string, unknown> = {};
+  if (doc.flows.length > 0) graphPayload.flows = doc.flows.map(cleanFlow);
   if (doc.regions.length > 0) graphPayload.regions = doc.regions.map(cleanRegion);
   if (doc.nodes.length > 0) graphPayload.nodes = doc.nodes.map(cleanNode);
   if (doc.edges.length > 0) graphPayload.edges = doc.edges.map(cleanEdge);
@@ -103,26 +131,25 @@ export function serializeVizMarkdown(doc: VizDocument): string {
   sections.push(`\`\`\`viz-graph\n${dumpYaml(graphPayload)}\n\`\`\``);
 
   // 3. Card sections
-  const cardIds = Object.keys(doc.cards);
-  for (const id of cardIds) {
+  for (const id of Object.keys(doc.cards)) {
     const card = doc.cards[id];
     if (!card) continue;
     sections.push(`## card:${card.targetId}\n\n${card.markdown.trim()}`);
   }
 
-  // 4. Tour section
+  // 4. Overview tour section (if any)
   if (doc.tour.length > 0) {
-    const stepBlocks = doc.tour.map((step) => {
-      const metaYaml = dumpYaml(cleanTourStep(step));
-      const narration = step.narration.trim();
-      return narration
-        ? `### step:${step.id}\n\`\`\`yaml\n${metaYaml}\n\`\`\`\n${narration}`
-        : `### step:${step.id}\n\`\`\`yaml\n${metaYaml}\n\`\`\``;
-    });
-    sections.push(`## tour\n\n${stepBlocks.join('\n\n')}`);
+    sections.push(serializeTourSteps('tour', doc.tour));
   }
 
-  // 5. Optional viz-layout block (only when manual coordinates exist)
+  // 5. Per-flow tour sections (## tour:<flow-id>)
+  for (const flow of doc.flows) {
+    if (flow.tour.length > 0) {
+      sections.push(serializeTourSteps(`tour:${flow.id}`, flow.tour));
+    }
+  }
+
+  // 6. Optional viz-layout block (only when manual coordinates exist)
   const hasNodeOverrides = Object.keys(doc.layoutOverrides.nodes).length > 0;
   const hasRegionOverrides = Object.keys(doc.layoutOverrides.regions).length > 0;
   if (hasNodeOverrides || hasRegionOverrides) {
