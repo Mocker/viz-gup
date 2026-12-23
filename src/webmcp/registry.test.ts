@@ -3,13 +3,32 @@ import { invokeVizTool, VIZ_WEBMCP_TOOLS } from './registry';
 import { useVizStore } from '@/core/store';
 
 describe('WebMCP tool registry', () => {
-  it('exposes all 16 tools with valid JSON Schema inputSchema and outputSchema', () => {
-    expect(VIZ_WEBMCP_TOOLS).toHaveLength(16);
+  it('exposes all 17 tools with valid JSON Schema inputSchema and outputSchema', () => {
+    expect(VIZ_WEBMCP_TOOLS).toHaveLength(17);
     for (const tool of VIZ_WEBMCP_TOOLS) {
       expect(tool.name.startsWith('viz_')).toBe(true);
       expect(tool.inputJsonSchema).toHaveProperty('type', 'object');
       expect(tool.outputJsonSchema).toHaveProperty('type', 'object');
     }
+  });
+
+  it('serves the canonical SKILL.md guide over WebMCP via viz_get_skill', async () => {
+    const res = (await invokeVizTool('viz_get_skill', { topic: 'all' })) as {
+      ok: boolean;
+      skillUrl: string;
+      markdown: string;
+    };
+    expect(res.ok).toBe(true);
+    expect(res.skillUrl).toBe('https://viz.gup.io/SKILL.md');
+    expect(res.markdown).toContain('name: viz-gup');
+    expect(res.markdown).toContain('## tour:<flow-id>');
+
+    const formatSlice = (await invokeVizTool('viz_get_skill', { topic: 'format' })) as {
+      ok: boolean;
+      markdown: string;
+    };
+    expect(formatSlice.ok).toBe(true);
+    expect(formatSlice.markdown).toContain('The `.viz.md` v0.2 Format Specification');
   });
 
   it('allows an agent to build a diagram, assign multi-flow membership, and author per-flow tours', async () => {

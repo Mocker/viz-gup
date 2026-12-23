@@ -4,6 +4,7 @@ An open, client-first, Markdown-backed infinite canvas for wireframes, workflows
 
 ## Architecture & Docs
 
+- [Agent Skill (`SKILL.md`)](skills/viz-gup/SKILL.md) — also served live at `https://viz.gup.io/SKILL.md`, `https://viz.gup.io/llms.txt`, and via WebMCP (`viz_get_skill`)
 - [Technology & Competitive Research](docs/01-research.md)
 - [Architecture, `.viz.md` Spec & WebMCP API](docs/02-architecture-and-spec.md)
 - [Implementation Plan & Roadmap](docs/03-roadmap.md)

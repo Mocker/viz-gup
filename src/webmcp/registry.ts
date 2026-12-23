@@ -7,6 +7,7 @@ import {
 } from '@/core/schema';
 import { parseVizMarkdown } from '@/core/parser';
 import { useVizStore } from '@/core/store';
+import { getVizSkillContent } from './skill';
 
 export interface WebMcpToolAnnotations {
   readOnlyHint?: boolean;
@@ -50,6 +51,33 @@ const OkStatusSchema = z.object({
 });
 
 export const VIZ_WEBMCP_TOOLS: VizToolDefinition[] = [
+  defineTool({
+    name: 'viz_get_skill',
+    description:
+      'Returns the official viz.gup.io agent skill and .viz.md v0.2 authoring specification (Flows, wireframes, primitives, walkthrough tours, and tool usage). Call this first before authoring or editing a diagram.',
+    inputSchema: z.object({
+      topic: z
+        .enum(['all', 'format', 'example', 'tools', 'best-practices'])
+        .optional()
+        .default('all'),
+    }),
+    outputSchema: z.object({
+      ok: z.boolean(),
+      topic: z.string(),
+      skillUrl: z.string(),
+      markdown: z.string(),
+    }),
+    annotations: { readOnlyHint: true },
+    async execute({ topic }) {
+      return {
+        ok: true,
+        topic,
+        skillUrl: 'https://viz.gup.io/SKILL.md',
+        markdown: getVizSkillContent(topic),
+      };
+    },
+  }),
+
   defineTool({
     name: 'viz_get_document',
     description: 'Returns the structured JSON representation of the active visualization.',

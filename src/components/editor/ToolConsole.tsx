@@ -5,6 +5,7 @@ import { invokeVizTool, VIZ_WEBMCP_TOOLS } from '@/webmcp/registry';
 import type { WebMcpRegistrationStatus } from '@/webmcp/adapter';
 
 const EXAMPLE_INPUTS: Record<string, string> = {
+  viz_get_skill: '{\n  "topic": "all"\n}',
   viz_get_document: '{\n  "includeLayout": false\n}',
   viz_get_markdown: '{}',
   viz_load_markdown:
