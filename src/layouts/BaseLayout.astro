@@ -73,6 +73,13 @@ const isCurrent = (href: string) =>
             Studio
           </a>
           <a
+            href="/view"
+            aria-current={isCurrent('/view') ? 'page' : undefined}
+            class="transition-colors duration-150 hover:text-ink"
+          >
+            Viewer
+          </a>
+          <a
             href="https://github.com/Mocker/viz-gup/tree/main/docs"
             target="_blank"
             rel="noopener noreferrer"

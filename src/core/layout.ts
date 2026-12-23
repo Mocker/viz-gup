@@ -40,7 +40,7 @@ function buildElkGraph(doc: VizDocument): ElkNode {
       layoutOptions: {
         'elk.padding': '[top=52,left=28,bottom=28,right=28]',
         'elk.spacing.nodeNode': '40',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '148',
+        'elk.layered.spacing.nodeNodeBetweenLayers': '185',
       },
       children: [],
     });

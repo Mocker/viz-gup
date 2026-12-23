@@ -141,14 +141,57 @@ export async function saveLocalVizFile(
   }
 
   // Fallback download for browsers without File System Access API
+  downloadVizFile(filename, markdown);
+  return { filename: filename.endsWith('.md') ? filename : `${filename}.viz.md`, handle: null };
+}
+
+export function uploadVizFile(): Promise<{ filename: string; markdown: string } | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.viz.md,.md,text/markdown,text/plain';
+    input.onchange = async () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      const markdown = await file.text();
+      resolve({ filename: file.name, markdown });
+    };
+    input.click();
+  });
+}
+
+export function downloadVizFile(filename: string, markdown: string): void {
+  const safeName = filename.endsWith('.md') ? filename : `${filename}.viz.md`;
   const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = filename.endsWith('.md') ? filename : `${filename}.viz.md`;
+  anchor.download = safeName;
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
   URL.revokeObjectURL(url);
-  return { filename: anchor.download, handle: null };
 }
+
+const audioKey = (stepId: string) => `viz-pub:audio:v1:${stepId}`;
+
+export async function saveStepAudioBlob(stepId: string, blob: Blob): Promise<void> {
+  try {
+    await set(audioKey(stepId), blob);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export async function loadStepAudioBlob(stepId: string): Promise<Blob | null> {
+  try {
+    const blob = await get<Blob>(audioKey(stepId));
+    return blob ?? null;
+  } catch {
+    return null;
+  }
+}
+

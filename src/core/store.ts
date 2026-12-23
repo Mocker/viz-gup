@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { temporal } from 'zundo';
-import type { VizDocument, VizEdge, VizNode, VizRegion } from './schema';
+import type { VizDocument, VizEdge, VizNode, VizRegion, VizTourStep } from './schema';
 import { parseVizMarkdown, type ParseDiagnostic } from './parser';
 import { serializeVizMarkdown } from './serializer';
 import { DEFAULT_TEMPLATE, type VizTemplate } from './templates';
@@ -35,6 +35,12 @@ export interface VizStoreState {
   layout: LayoutResult;
   isLayingOut: boolean;
 
+  // Phase 2: Walkthrough presentation state
+  tourActive: boolean;
+  tourPlaying: boolean;
+  activeStepIndex: number;
+  voiceoverEnabled: boolean;
+
   setMarkdown: (markdown: string) => void;
   loadMarkdownDocument: (filename: string, markdown: string) => void;
   loadTemplate: (template: VizTemplate) => void;
@@ -51,6 +57,16 @@ export interface VizStoreState {
   deleteElement: (id: string) => void;
   setSelectedId: (id: string | null) => void;
   markSaved: (filename?: string) => void;
+
+  // Walkthrough controls
+  startTour: (stepIndex?: number) => void;
+  stopTour: () => void;
+  nextStep: () => void;
+  prevStep: () => void;
+  goToStep: (index: number) => void;
+  toggleTourPlaying: () => void;
+  toggleVoiceover: () => void;
+  addTourStep: (step: VizTourStep) => void;
 }
 
 let draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -74,6 +90,10 @@ export const useVizStore = create<VizStoreState>()(
       selectedId: null,
       layout: { nodes: {}, regions: {} },
       isLayingOut: false,
+      tourActive: false,
+      tourPlaying: false,
+      activeStepIndex: 0,
+      voiceoverEnabled: false,
 
       setMarkdown: (markdown) => {
         const result = parseVizMarkdown(markdown);
@@ -347,6 +367,68 @@ export const useVizStore = create<VizStoreState>()(
           dirty: false,
           filename: filename ?? state.filename,
         })),
+
+      startTour: (stepIndex = 0) => {
+        const total = get().doc.tour.length;
+        if (total === 0) return;
+        const clamped = Math.max(0, Math.min(stepIndex, total - 1));
+        set({
+          tourActive: true,
+          tourPlaying: false,
+          activeStepIndex: clamped,
+          selectedId: null,
+        });
+      },
+
+      stopTour: () =>
+        set({
+          tourActive: false,
+          tourPlaying: false,
+        }),
+
+      nextStep: () => {
+        const { doc, activeStepIndex } = get();
+        if (doc.tour.length === 0) return;
+        if (activeStepIndex + 1 < doc.tour.length) {
+          set({ activeStepIndex: activeStepIndex + 1 });
+        } else {
+          set({ tourPlaying: false });
+        }
+      },
+
+      prevStep: () => {
+        const { activeStepIndex } = get();
+        if (activeStepIndex > 0) {
+          set({ activeStepIndex: activeStepIndex - 1 });
+        }
+      },
+
+      goToStep: (index) => {
+        const total = get().doc.tour.length;
+        if (total === 0) return;
+        set({
+          tourActive: true,
+          activeStepIndex: Math.max(0, Math.min(index, total - 1)),
+        });
+      },
+
+      toggleTourPlaying: () =>
+        set((state) => ({
+          tourActive: true,
+          tourPlaying: !state.tourPlaying,
+        })),
+
+      toggleVoiceover: () =>
+        set((state) => ({
+          voiceoverEnabled: !state.voiceoverEnabled,
+        })),
+
+      addTourStep: (step) => {
+        get().mutateDoc((doc) => ({
+          ...doc,
+          tour: [...doc.tour, step],
+        }));
+      },
     }),
     {
       limit: 50,

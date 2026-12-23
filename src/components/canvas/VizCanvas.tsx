@@ -11,6 +11,7 @@ import {
   useReactFlow,
   type Connection,
   type Edge,
+  type EdgeTypes,
   type Node,
   type NodeTypes,
   type OnNodeDrag,
@@ -23,6 +24,7 @@ import { RegionNode } from './nodes/RegionNode';
 import { ArchNode } from './nodes/ArchNode';
 import { WireframeNode } from './nodes/WireframeNode';
 import { PrimitiveNode } from './nodes/PrimitiveNode';
+import { AnimatedFlowEdge } from './edges/AnimatedFlowEdge';
 
 const nodeTypes: NodeTypes = {
   region: RegionNode,
@@ -31,10 +33,21 @@ const nodeTypes: NodeTypes = {
   primitive: PrimitiveNode,
 };
 
-function VizCanvasInner() {
+const edgeTypes: EdgeTypes = {
+  animatedFlow: AnimatedFlowEdge,
+};
+
+interface VizCanvasProps {
+  readOnly?: boolean;
+}
+
+function VizCanvasInner({ readOnly = false }: VizCanvasProps) {
   const doc = useVizStore((s) => s.doc);
   const layout = useVizStore((s) => s.layout);
+  const isLayingOut = useVizStore((s) => s.isLayingOut);
   const selectedId = useVizStore((s) => s.selectedId);
+  const tourActive = useVizStore((s) => s.tourActive);
+  const activeStepIndex = useVizStore((s) => s.activeStepIndex);
   const pinNodePosition = useVizStore((s) => s.pinNodePosition);
   const pinRegionPosition = useVizStore((s) => s.pinRegionPosition);
   const connectEdge = useVizStore((s) => s.connectEdge);
@@ -43,6 +56,35 @@ function VizCanvasInner() {
 
   const [flowNodes, setFlowNodes, onNodesChange] = useNodesState<Node>([]);
   const regionIdSet = useMemo(() => new Set(doc.regions.map((r) => r.id)), [doc.regions]);
+
+  const activeStep = tourActive ? doc.tour[activeStepIndex] : undefined;
+  const shouldDimOthers = Boolean(
+    activeStep && (activeStep.effect === 'spotlight' || activeStep.effect === 'dim-others')
+  );
+
+  // Determine which region and node IDs are in focus for the active tour step
+  const { focusedNodeIds, focusedRegionIds, highlightedEdgeIds } = useMemo(() => {
+    const fNodes = new Set<string>();
+    const fRegions = new Set<string>();
+    const hEdges = new Set<string>(activeStep?.highlightEdges ?? []);
+
+    if (activeStep) {
+      for (const targetId of activeStep.target) {
+        if (regionIdSet.has(targetId)) {
+          fRegions.add(targetId);
+          for (const n of doc.nodes) {
+            if (n.region === targetId) fNodes.add(n.id);
+          }
+        } else {
+          fNodes.add(targetId);
+          const node = doc.nodes.find((n) => n.id === targetId);
+          if (node?.region) fRegions.add(node.region);
+        }
+      }
+    }
+
+    return { focusedNodeIds: fNodes, focusedRegionIds: fRegions, highlightedEdgeIds: hEdges };
+  }, [activeStep, doc.nodes, regionIdSet]);
 
   const computedFlowNodes: Node[] = useMemo(() => {
     const result: Node[] = [];
@@ -55,14 +97,21 @@ function VizCanvasInner() {
         region.parentRegion && regionIdSet.has(region.parentRegion)
           ? `region:${region.parentRegion}`
           : undefined;
+      const dimmed = shouldDimOthers && !focusedRegionIds.has(region.id);
 
       result.push({
         id: flowId,
         type: 'region',
         position: { x: box.x, y: box.y },
         parentId: parentRegionId,
-        selected: selectedId === flowId,
-        style: { width: box.width, height: box.height },
+        selected: !readOnly && selectedId === flowId,
+        draggable: !readOnly && !tourActive,
+        style: {
+          width: box.width,
+          height: box.height,
+          opacity: dimmed ? 0.25 : 1,
+          transition: 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+        },
         zIndex: 0,
         data: {
           region,
@@ -84,6 +133,7 @@ function VizCanvasInner() {
         node.region && regionIdSet.has(node.region)
           ? `region:${node.region}`
           : undefined;
+      const dimmed = shouldDimOthers && !focusedNodeIds.has(node.id);
 
       const reactFlowType =
         node.type === 'wireframe'
@@ -98,8 +148,14 @@ function VizCanvasInner() {
         position: { x: box.x, y: box.y },
         parentId,
         extent: parentId ? 'parent' : undefined,
-        selected: selectedId === node.id,
-        style: { width: box.width, height: box.height },
+        selected: !readOnly && selectedId === node.id,
+        draggable: !readOnly && !tourActive,
+        style: {
+          width: box.width,
+          height: box.height,
+          opacity: dimmed ? 0.22 : 1,
+          transition: 'opacity 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+        },
         zIndex: 10,
         data: {
           node,
@@ -109,7 +165,19 @@ function VizCanvasInner() {
     }
 
     return result;
-  }, [doc.regions, doc.nodes, doc.cards, layout, selectedId, regionIdSet]);
+  }, [
+    doc.regions,
+    doc.nodes,
+    doc.cards,
+    layout,
+    selectedId,
+    regionIdSet,
+    readOnly,
+    tourActive,
+    shouldDimOthers,
+    focusedNodeIds,
+    focusedRegionIds,
+  ]);
 
   useEffect(() => {
     setFlowNodes(computedFlowNodes);
@@ -119,35 +187,21 @@ function VizCanvasInner() {
     () =>
       doc.edges.map((edge) => {
         const labelParts = [edge.label, edge.protocol].filter(Boolean);
+        const highlighted = tourActive && highlightedEdgeIds.has(edge.id);
+        const dimmed = shouldDimOthers && !highlighted;
+
         return {
           id: edge.id,
           source: edge.from,
           target: edge.to,
-          type: 'smoothstep',
-          zIndex: 20,
-          label: labelParts.length > 0 ? labelParts.join(' · ') : undefined,
-          labelStyle: {
-            fill: '#141413',
-            fontSize: 11,
-            fontFamily: 'JetBrains Mono, monospace',
-          },
-          labelBgStyle: {
-            fill: '#FAF9F6',
-            fillOpacity: 0.96,
-            stroke: '#E2DFD7',
-            strokeWidth: 1,
-          },
-          labelBgPadding: [5, 3] as [number, number],
-          labelBgBorderRadius: 4,
-          style: {
-            stroke: '#575652',
-            strokeWidth: 1.5,
-            strokeDasharray:
-              edge.style === 'dashed'
-                ? '6 4'
-                : edge.style === 'dotted'
-                  ? '2 4'
-                  : undefined,
+          type: 'animatedFlow',
+          zIndex: highlighted ? 25 : 20,
+          data: {
+            label: labelParts.length > 0 ? labelParts.join(' · ') : undefined,
+            highlighted,
+            dimmed,
+            edgeAnimation: activeStep?.edgeAnimation ?? 'packet',
+            lineStyle: edge.style,
           },
           markerEnd:
             edge.direction === 'none'
@@ -156,29 +210,42 @@ function VizCanvasInner() {
                   type: MarkerType.ArrowClosed,
                   width: 15,
                   height: 15,
-                  color: '#575652',
+                  color: highlighted ? '#1D4ED8' : '#575652',
                 },
         };
       }),
-    [doc.edges]
+    [doc.edges, tourActive, highlightedEdgeIds, shouldDimOthers, activeStep?.edgeAnimation]
   );
 
-  const isLayingOut = useVizStore((s) => s.isLayingOut);
-
-  // Fit view automatically once ELK layout finishes on initial load or template/auto-layout updates
+  // Camera controller: smoothly frame active tour step targets, or fit all when not in tour
   useEffect(() => {
     if (isLayingOut) return;
     const hasBoxes =
       Object.keys(layout.nodes).length > 0 || Object.keys(layout.regions).length > 0;
     if (!hasBoxes) return;
+
     const timer = setTimeout(() => {
-      void fitView({ padding: 0.16, duration: 240 });
+      if (tourActive && activeStep) {
+        const targetFlowIds = activeStep.target.map((id) =>
+          regionIdSet.has(id) ? `region:${id}` : id
+        );
+        const nodesToFrame = targetFlowIds.map((id) => ({ id }));
+        void fitView({
+          nodes: nodesToFrame,
+          padding: activeStep.padding ?? 0.28,
+          duration: activeStep.transitionMs ?? 800,
+        });
+      } else {
+        void fitView({ padding: 0.16, duration: 280 });
+      }
     }, 60);
+
     return () => clearTimeout(timer);
-  }, [isLayingOut, doc.meta.title, fitView]);
+  }, [isLayingOut, doc.meta.title, tourActive, activeStep, regionIdSet, fitView, layout]);
 
   const handleNodeDragStop: OnNodeDrag<Node> = useCallback(
     (_event, node) => {
+      if (readOnly || tourActive) return;
       const width = node.measured?.width;
       const height = node.measured?.height;
       if (node.id.startsWith('region:')) {
@@ -188,11 +255,12 @@ function VizCanvasInner() {
         pinNodePosition(node.id, node.position.x, node.position.y, width, height);
       }
     },
-    [pinNodePosition, pinRegionPosition]
+    [readOnly, tourActive, pinNodePosition, pinRegionPosition]
   );
 
   const handleConnect = useCallback(
     (connection: Connection) => {
+      if (readOnly || tourActive) return;
       if (!connection.source || !connection.target) return;
       if (
         connection.source.startsWith('region:') ||
@@ -208,7 +276,7 @@ function VizCanvasInner() {
         style: 'solid',
       });
     },
-    [connectEdge]
+    [readOnly, tourActive, connectEdge]
   );
 
   return (
@@ -217,13 +285,20 @@ function VizCanvasInner() {
         nodes={flowNodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onNodeDragStop={handleNodeDragStop}
         onConnect={handleConnect}
-        onNodeClick={(_e, node) => setSelectedId(node.id)}
-        onPaneClick={() => setSelectedId(null)}
+        onNodeClick={(_e, node) => {
+          if (!readOnly && !tourActive) setSelectedId(node.id);
+        }}
+        onPaneClick={() => {
+          if (!readOnly) setSelectedId(null);
+        }}
+        nodesConnectable={!readOnly && !tourActive}
+        elementsSelectable={!readOnly && !tourActive}
         fitView
-        fitViewOptions={{ padding: 0.18 }}
+        fitViewOptions={{ padding: 0.16 }}
         minZoom={0.2}
         maxZoom={2.5}
         proOptions={{ hideAttribution: true }}
@@ -235,25 +310,28 @@ function VizCanvasInner() {
           color="rgba(20, 20, 19, 0.16)"
         />
         <Controls
+          position="top-left"
           showInteractive={false}
           className="!rounded-md !border !border-rule !bg-paper-card !shadow-xs"
         />
-        <MiniMap
-          pannable
-          zoomable
-          nodeColor={(n) => (n.type === 'region' ? '#E2DFD7' : '#1D4ED8')}
-          maskColor="rgba(250, 249, 246, 0.72)"
-          className="!rounded-md !border !border-rule !bg-paper-card !shadow-xs"
-        />
+        {!tourActive && (
+          <MiniMap
+            pannable
+            zoomable
+            nodeColor={(n) => (n.type === 'region' ? '#E2DFD7' : '#1D4ED8')}
+            maskColor="rgba(250, 249, 246, 0.72)"
+            className="!rounded-md !border !border-rule !bg-paper-card !shadow-xs"
+          />
+        )}
       </ReactFlow>
     </div>
   );
 }
 
-export function VizCanvas() {
+export function VizCanvas({ readOnly = false }: VizCanvasProps) {
   return (
     <ReactFlowProvider>
-      <VizCanvasInner />
+      <VizCanvasInner readOnly={readOnly} />
     </ReactFlowProvider>
   );
 }
