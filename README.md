@@ -32,8 +32,10 @@ pnpm dev
 | `pnpm check` | Run Astro & TypeScript checks |
 | `pnpm test` | Run Vitest unit tests |
 
-## Deployment (Cloudflare Pages)
+## Deployment (Cloudflare Workers with Static Assets)
 
-Connect this repository in Cloudflare Pages with:
+Connect this repository in Cloudflare (**Compute → Workers & Pages → Create → Import a repository**) with:
 - **Build command**: `pnpm build`
-- **Build output directory**: `dist`
+- **Deploy command**: `pnpm exec wrangler deploy`
+
+Static asset routing is configured in [wrangler.jsonc](wrangler.jsonc) (`./dist`). Security and CSP headers live in [public/_headers](public/_headers).
