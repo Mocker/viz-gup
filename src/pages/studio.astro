@@ -1,0 +1,8 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import StudioShell from '../components/StudioShell';
+---
+
+<BaseLayout title="Studio | viz.pub" fullViewport={true}>
+  <StudioShell client:only="react" />
+</BaseLayout>

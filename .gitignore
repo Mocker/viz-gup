@@ -1,0 +1,37 @@
+# Build outputs
+dist/
+.astro/
+.output/
+
+# Dependencies
+node_modules/
+
+# Environment variables & secrets (public repo safety)
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key
+*.p12
+secrets/
+
+# Cloudflare / Wrangler local state
+.wrangler/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Editor / IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Test & coverage outputs
+coverage/
+playwright-report/
+test-results/

@@ -1,0 +1,252 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const sampleVizMd = `---
+viz: "0.1"
+title: "AI Support Triage"
+theme: "paper"
+---
+
+\`\`\`viz-graph
+nodes:
+  - id: portal
+    type: wireframe
+    label: "Support Portal"
+  - id: worker
+    type: service
+    label: "Ingest Worker"
+    platform: "Cloudflare"
+  - id: triage
+    type: agent
+    label: "Triage Agent"
+    platform: "Gemini"
+edges:
+  - from: portal
+    to: worker
+    label: "POST /ticket"
+  - from: worker
+    to: triage
+    label: "Classify"
+\`\`\`
+
+## tour
+### step:ingest
+\`\`\`yaml
+target: ["portal", "worker"]
+effect: "spotlight"
+\`\`\`
+Requests hit the edge worker first to validate payloads and strip PII.`;
+---
+
+<BaseLayout title="viz.pub | Markdown-backed infinite canvas for architecture walkthroughs">
+  <!-- Monumental centered opening + wide interactive-feeling architectural stage -->
+  <section class="mx-auto max-w-7xl px-5 pt-12 pb-16 sm:px-8 sm:pt-16">
+    <div class="mx-auto max-w-4xl text-center">
+      <h1 class="text-[clamp(2.75rem,6vw,5rem)] font-bold leading-[1.04] tracking-[-0.028em] text-ink">
+        Turn architecture notes into narrated walkthroughs.
+      </h1>
+      <p class="mx-auto mt-6 max-w-2xl text-base text-ink-muted">
+        Map wireframes, workflows, and multi-platform systems on a Markdown-backed infinite canvas with camera paths, cards, and WebMCP tools.
+      </p>
+      <div class="mt-8 flex justify-center">
+        <a
+          href="/studio"
+          class="inline-flex items-center justify-center rounded-md bg-cobalt px-6 py-3 text-sm font-semibold text-white transition-colors duration-150 hover:bg-cobalt-hover"
+        >
+          Open Studio
+        </a>
+      </div>
+    </div>
+
+    <!-- Wide paper architectural stage -->
+    <div class="mt-12 overflow-hidden rounded-xl border border-rule bg-paper-card shadow-[0_12px_40px_-24px_rgba(20,20,19,0.22)]">
+      <div class="flex items-center justify-between border-b border-rule bg-paper-subtle/70 px-4 py-2.5 text-sm text-ink-muted">
+        <span class="font-mono text-ink">triage-walkthrough.viz.md</span>
+        <span class="tabular-nums">Step 2 of 4 · Edge Ingestion</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12">
+        <!-- Left/Main: Architectural paper canvas preview -->
+        <div class="paper-grid relative p-4 sm:p-6 lg:col-span-8 lg:min-h-[380px] lg:border-r lg:border-rule lg:p-8">
+          <svg
+            viewBox="0 0 760 360"
+            class="h-full w-full"
+            role="img"
+            aria-label="Architectural diagram showing Support Portal connected to Cloudflare Ingest Worker, Triage Agent, Zendesk, and Slack with a camera focus frame on the ingestion step"
+          >
+            <!-- Camera focus frame around Support Portal + Ingest Worker -->
+            <rect
+              x="24"
+              y="32"
+              width="420"
+              height="208"
+              rx="12"
+              fill="#EFF4FF"
+              fill-opacity="0.55"
+              stroke="#1D4ED8"
+              stroke-width="1.75"
+              stroke-dasharray="6 5"
+            />
+            <text x="40" y="56" font-family="Instrument Sans, sans-serif" font-size="13" font-weight="600" fill="#1D4ED8">
+              Camera focus: Edge Ingestion
+            </text>
+
+            <!-- Active animated edge: Portal -> Worker -->
+            <path
+              d="M 210 142 C 245 142, 245 142, 276 142"
+              fill="none"
+              stroke="#1D4ED8"
+              stroke-width="2.25"
+              class="edge-flow"
+            />
+            <polygon points="274,137 284,142 274,147" fill="#1D4ED8" />
+            <text x="244" y="131" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11" fill="#1D4ED8">
+              HTTPS
+            </text>
+
+            <!-- Secondary dimmed edges: Worker -> Agent -> Platforms -->
+            <path d="M 424 142 L 494 142" fill="none" stroke="#C9C4B8" stroke-width="1.5" />
+            <path d="M 624 142 C 655 142, 650 86, 680 86" fill="none" stroke="#C9C4B8" stroke-width="1.5" />
+            <path d="M 624 142 C 655 142, 650 198, 680 198" fill="none" stroke="#C9C4B8" stroke-width="1.5" />
+
+            <!-- Node 1: Wireframe preset (Support Portal) -->
+            <g transform="translate(46, 86)">
+              <rect width="164" height="114" rx="8" fill="#FFFFFF" stroke="#141413" stroke-width="1.5" />
+              <line x1="0" y1="24" x2="164" y2="24" stroke="#E2DFD7" stroke-width="1" />
+              <circle cx="14" cy="12" r="3" fill="#C9C4B8" />
+              <circle cx="24" cy="12" r="3" fill="#C9C4B8" />
+              <circle cx="34" cy="12" r="3" fill="#C9C4B8" />
+              <text x="14" y="48" font-family="Instrument Sans, sans-serif" font-size="14" font-weight="600" fill="#141413">
+                Support Portal
+              </text>
+              <rect x="14" y="60" width="136" height="12" rx="3" fill="#F2F0EA" />
+              <rect x="14" y="80" width="94" height="12" rx="3" fill="#F2F0EA" />
+              <rect x="114" y="80" width="36" height="12" rx="3" fill="#1D4ED8" />
+            </g>
+
+            <!-- Node 2: Service (Ingest Worker) -->
+            <g transform="translate(284, 96)">
+              <rect width="140" height="92" rx="8" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="1.75" />
+              <text x="14" y="34" font-family="Instrument Sans, sans-serif" font-size="14" font-weight="600" fill="#141413">
+                Ingest Worker
+              </text>
+              <text x="14" y="54" font-family="JetBrains Mono, monospace" font-size="12" fill="#575652">
+                Cloudflare
+              </text>
+              <text x="14" y="76" font-family="Instrument Sans, sans-serif" font-size="12" fill="#1D4ED8">
+                POST /ticket
+              </text>
+            </g>
+
+            <!-- Node 3: Dimmed Agent -->
+            <g transform="translate(494, 98)" opacity="0.45">
+              <rect width="130" height="88" rx="8" fill="#FFFFFF" stroke="#C9C4B8" stroke-width="1.25" />
+              <text x="14" y="36" font-family="Instrument Sans, sans-serif" font-size="14" font-weight="600" fill="#141413">
+                Triage Agent
+              </text>
+              <text x="14" y="56" font-family="JetBrains Mono, monospace" font-size="12" fill="#575652">
+                Gemini API
+              </text>
+            </g>
+
+            <!-- Node 4 & 5: Dimmed Downstream Platforms -->
+            <g transform="translate(680, 62)" opacity="0.45">
+              <rect width="68" height="48" rx="6" fill="#FFFFFF" stroke="#C9C4B8" stroke-width="1.25" />
+              <text x="34" y="29" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="600" fill="#141413">
+                Zendesk
+              </text>
+            </g>
+            <g transform="translate(680, 174)" opacity="0.45">
+              <rect width="68" height="48" rx="6" fill="#FFFFFF" stroke="#C9C4B8" stroke-width="1.25" />
+              <text x="34" y="29" text-anchor="middle" font-family="Instrument Sans, sans-serif" font-size="12" font-weight="600" fill="#141413">
+                Slack
+              </text>
+            </g>
+
+            <!-- Anchored Narrative Card Overlay -->
+            <g transform="translate(46, 260)">
+              <rect width="460" height="80" rx="8" fill="#FFFFFF" stroke="#E2DFD7" stroke-width="1.25" />
+              <text x="18" y="28" font-family="Instrument Sans, sans-serif" font-size="14" font-weight="600" fill="#141413">
+                Edge validation before routing
+              </text>
+              <text x="18" y="50" font-family="Instrument Sans, sans-serif" font-size="13" fill="#575652">
+                Requests hit the Cloudflare Worker over HTTPS to validate schema
+              </text>
+              <text x="18" y="68" font-family="Instrument Sans, sans-serif" font-size="13" fill="#575652">
+                and strip PII before forwarding to the Triage Agent.
+              </text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- Right: Live .viz.md source view -->
+        <div class="flex flex-col bg-paper-subtle/40 p-5 lg:col-span-4">
+          <div class="mb-3 flex items-center justify-between text-sm text-ink-muted">
+            <span class="font-medium text-ink">Markdown source</span>
+            <span class="font-mono">.viz.md</span>
+          </div>
+          <pre class="flex-1 whitespace-pre-wrap break-words font-mono text-[13px] leading-relaxed text-ink"><code>{sampleVizMd}</code></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Editorial capability breakdown separated by crisp 1px rules -->
+  <section class="border-t border-rule">
+    <div class="mx-auto max-w-7xl px-5 py-16 sm:px-8">
+      <div class="grid grid-cols-1 gap-12 lg:grid-cols-12">
+        <div class="lg:col-span-4">
+          <h2 class="text-2xl font-semibold tracking-tight text-ink">
+            Plain Markdown files you own in Git
+          </h2>
+        </div>
+        <div class="space-y-4 lg:col-span-8 max-w-[65ch]">
+          <p class="text-base text-ink-muted">
+            Every diagram, attached card, wireframe preset, and walkthrough step lives inside a single readable <code class="font-mono text-sm text-ink">.viz.md</code> file. Open and save directly from disk in your browser with the File System Access API, or fall back seamlessly to local browser storage.
+          </p>
+          <p class="text-base text-ink-muted">
+            Layout runs off the main thread in a Web Worker using ELKjs, while manual drags are stored separately so pull requests and diffs stay clean.
+          </p>
+        </div>
+      </div>
+
+      <div class="my-12 border-t border-rule"></div>
+
+      <div class="grid grid-cols-1 gap-12 lg:grid-cols-12">
+        <div class="lg:col-span-4">
+          <h2 class="text-2xl font-semibold tracking-tight text-ink">
+            Guided camera paths with rich media
+          </h2>
+        </div>
+        <div class="space-y-4 lg:col-span-8 max-w-[65ch]">
+          <p class="text-base text-ink-muted">
+            Move audiences through complex architectures one region at a time. Each tour step frames target nodes, dims unrelated systems, animates traffic across active connectors, and opens explanatory cards alongside browser voiceover or custom audio clips.
+          </p>
+        </div>
+      </div>
+
+      <div class="my-12 border-t border-rule"></div>
+
+      <div class="grid grid-cols-1 gap-12 lg:grid-cols-12">
+        <div class="lg:col-span-4">
+          <h2 class="text-2xl font-semibold tracking-tight text-ink">
+            Built for AI agents with native WebMCP
+          </h2>
+        </div>
+        <div class="space-y-4 lg:col-span-8 max-w-[65ch]">
+          <p class="text-base text-ink-muted">
+            The studio registers structured tools on <code class="font-mono text-sm text-ink">document.modelContext</code> so browser agents can read the current graph, insert wireframes or services, connect platforms, attach cards, and choreograph walkthrough steps live on your canvas.
+          </p>
+          <div class="pt-2">
+            <a
+              href="/studio"
+              class="inline-flex items-center justify-center rounded-md border border-rule-strong bg-paper-card px-5 py-2.5 text-sm font-semibold text-ink transition-colors duration-150 hover:border-ink"
+            >
+              Launch Studio Shell
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
