@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "viz.pub - Client-first, Markdown-backed infinite canvas with animated walkthroughs and WebMCP tools.",
+  "description": "viz.gup.io - Client-first, Markdown-backed infinite canvas with animated walkthroughs and WebMCP tools.",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",

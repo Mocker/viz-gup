@@ -1,6 +1,6 @@
 # Implementation Plan & Roadmap
 
-> **Project**: `viz.pub` (`viz-gup`)  
+> **Project**: `viz.gup.io` (`viz-gup`)  
 > **Stack**: Astro (static) + React 19 + TypeScript + Tailwind CSS v4 + `@xyflow/react` + `elkjs` (Web Worker) + Zustand + CodeMirror 6 + Cloudflare Pages.
 
 ---
@@ -107,14 +107,14 @@ viz-gup/
 - [ ] Build **Voiceover & Audio Engine**:
   - Web Speech API TTS narration synced to step progression.
   - Local audio recording (`MediaRecorder`) and `.mp3`/`.webm` attachment stored in IndexedDB per step.
-- [ ] Add **Client-Side Shareable Links**: Compress `.viz.md` into `#doc=...` URL hash so anyone can share an interactive walkthrough on `viz.pub/view#doc=...` with zero backend.
+- [ ] Add **Client-Side Shareable Links**: Compress `.viz.md` into `#doc=...` URL hash so anyone can share an interactive walkthrough on `viz.gup.io/view#doc=...` with zero backend.
 
 **Exit Criteria**: A multi-platform architecture `.viz.md` plays smoothly from start to finish with animated camera pans, edge packet flows, opened cards, and synced voiceover.
 
 ---
 
 ### Phase 3: Native WebMCP & AI Agent Integration (Weeks 6–7)
-**Goal**: Make `viz.pub` natively controllable by browser AI agents via `document.modelContext` and testable in any browser.
+**Goal**: Make `viz.gup.io` natively controllable by browser AI agents via `document.modelContext` and testable in any browser.
 
 - [ ] Implement `src/webmcp/registry.ts` with all 13 core tools (`viz_get_document`, `viz_load_markdown`, `viz_upsert_node`, `viz_connect_nodes`, `viz_set_card`, `viz_upsert_tour_step`, `viz_auto_layout`, `viz_focus_target`, `viz_control_tour`, etc.) with strict Zod `inputSchema` and `outputSchema`.
 - [ ] Implement `src/webmcp/adapter.ts` targeting late-2026 Chrome WebMCP (`document.modelContext.registerTool`, `AbortSignal`, `waitForToolsUntil`, `ToolAnnotations`, `ontoolactivated`/`ontoolcancel`).
@@ -129,9 +129,9 @@ viz-gup/
 ### Phase 4: Ecosystem & Optional Cloud Extensions (Post-v1 / Future)
 **Goal**: Optional capabilities once the purely client-side v1 is battle-tested.
 
-- [ ] **Local MCP Bridge CLI (`npx viz-pub-mcp`)**: Bridges local desktop agents (Claude Desktop, Cursor, Antigravity) to a live `viz.pub` browser tab over `localhost` WebSocket.
+- [ ] **Local MCP Bridge CLI (`npx viz-pub-mcp`)**: Bridges local desktop agents (Claude Desktop, Cursor, Antigravity) to a live `viz.gup.io` browser tab over `localhost` WebSocket.
 - [ ] **Video / WebM Walkthrough Recorder**: Client-side `MediaRecorder` + `getDisplayMedia`/canvas capture to export a walkthrough directly as an `.mp4`/`.webm` video.
-- [ ] **Optional Cloudflare Workers + R2/D1 Backend**: Short-link hosting (`viz.pub/p/<slug>`), hosted audio assets, and optional real-time multiplayer via Cloudflare Durable Objects—enabled without rewriting the static frontend.
+- [ ] **Optional Cloudflare Workers + R2/D1 Backend**: Short-link hosting (`viz.gup.io/p/<slug>`), hosted audio assets, and optional real-time multiplayer via Cloudflare Durable Objects—enabled without rewriting the static frontend.
 
 ---
 

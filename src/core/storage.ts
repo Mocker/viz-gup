@@ -37,7 +37,7 @@ interface WindowWithFsApi extends Window {
 
 const VIZ_FILE_TYPES: FilePickerAcceptType[] = [
   {
-    description: 'viz.pub Markdown (.viz.md, .md)',
+    description: 'viz.gup.io Markdown (.viz.md, .md)',
     accept: {
       'text/markdown': ['.viz.md', '.md'],
       'text/plain': ['.viz.md', '.md'],

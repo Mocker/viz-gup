@@ -1,13 +1,13 @@
 # Technology & Competitive Research
 
-> **Project**: `viz.pub` (`viz-gup`)  
+> **Project**: `viz.gup.io` (`viz-gup`)  
 > **Scope**: Market landscape, canvas & layout engine evaluation, WebMCP (late-2026 standard) analysis, and Astro + Cloudflare hosting architecture.
 
 ---
 
 ## 1. Competitive Landscape
 
-`viz.pub` sits at the intersection of four existing categories: **Infinite Canvas Whiteboards**, **Diagrams-as-Code**, **Interactive Architecture Models**, and **Zooming Presentation Tools**. No current open, client-first tool combines all four with a native AI agent tool interface (WebMCP).
+`viz.gup.io` sits at the intersection of four existing categories: **Infinite Canvas Whiteboards**, **Diagrams-as-Code**, **Interactive Architecture Models**, and **Zooming Presentation Tools**. No current open, client-first tool combines all four with a native AI agent tool interface (WebMCP).
 
 | Tool | Category | Format / Storage | Infinite Canvas | Guided Camera Walkthrough | Voiceover / Rich Media | AI / WebMCP | License / Hosting |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
@@ -20,12 +20,12 @@
 | **Obsidian JSON Canvas** | Spatial notes | `.canvas` (JSON Canvas 1.0) | Yes | No | Markdown cards only | Plugins | Open Spec (MIT) |
 | **Mermaid / D2** | Text-to-diagram | Markdown / `.d2` | No (static SVG) | No | No | Text gen | MIT / MPL-2.0 |
 | **Prezi / Reveal.js** | Zooming decks | Proprietary / HTML | Yes (Prezi) | Yes | Yes | No | Proprietary / MIT |
-| **`viz.pub` (Target)** | **Narrated architecture & workflow canvas** | **`.viz.md` (Markdown + YAML)** | **Yes (nodes, regions, wireframes)** | **Yes (camera keyframes + edge pulses)** | **Yes (cards, overlays, TTS + audio)** | **Native WebMCP (`document.modelContext`)** | **Open, Client-First (Astro + Cloudflare)** |
+| **`viz.gup.io` (Target)** | **Narrated architecture & workflow canvas** | **`.viz.md` (Markdown + YAML)** | **Yes (nodes, regions, wireframes)** | **Yes (camera keyframes + edge pulses)** | **Yes (cards, overlays, TTS + audio)** | **Native WebMCP (`document.modelContext`)** | **Open, Client-First (Astro + Cloudflare)** |
 
 ### Key Takeaways & Positioning Wedge
 
 1. **Ilograph & LikeC4 prove demand for "stepped architecture explanations"**, but Ilograph is locked behind proprietary YAML/SaaS and LikeC4 is strictly bound to C4 software architecture models. Neither supports general wireframes, cross-platform workflow storytelling, or narrated rich-media walkthroughs.
-2. **Obsidian JSON Canvas (`.canvas`)** validated open, local-first spatial files. Supporting **JSON Canvas 1.0 import/export** in a later phase gives `viz.pub` immediate interoperability with the Obsidian ecosystem, while **`.viz.md`** serves as our richer, human-diffable, Markdown-first primary format.
+2. **Obsidian JSON Canvas (`.canvas`)** validated open, local-first spatial files. Supporting **JSON Canvas 1.0 import/export** in a later phase gives `viz.gup.io` immediate interoperability with the Obsidian ecosystem, while **`.viz.md`** serves as our richer, human-diffable, Markdown-first primary format.
 3. **Markdown + WebMCP is the differentiator**: Because `.viz.md` is plain text, it lives natively in Git repos alongside code and ADRs. Because the browser exposes structured WebMCP tools, any AI agent can inspect the live canvas, build an architecture diagram, attach cards, and choreograph a narrated walkthrough on demand.
 
 ---
@@ -49,7 +49,7 @@
 Humans and AI agents should not have to hand-compute pixel coordinates when authoring `.viz.md` files.
 
 * **`elkjs` (Eclipse Layout Kernel — EPL-2.0)**: Supports hierarchical compound nodes (regions containing child nodes), directional layered layouts (`layered`), explicit port placement, and orthogonal edge routing.
-* **Critical Performance Constraint**: Running ELK synchronously on the main thread can freeze the UI on larger graphs (a known issue seen in Mermaid 12). **`viz.pub` must run `elkjs` inside a dedicated Web Worker** (`elkjs/lib/elk-worker.min.js`) with cancellation support when rapid edits occur.
+* **Critical Performance Constraint**: Running ELK synchronously on the main thread can freeze the UI on larger graphs (a known issue seen in Mermaid 12). **`viz.gup.io` must run `elkjs` inside a dedicated Web Worker** (`elkjs/lib/elk-worker.min.js`) with cancellation support when rapid edits occur.
 * **Hybrid Pinning Model**: Nodes without explicit coordinates are auto-laid out by ELK; once a user drags a node on the canvas, its coordinates are pinned in an optional `viz-layout` block at the bottom of the `.viz.md` file so Git diffs stay clean.
 
 ### 2.3 WebMCP Standard (Late-2026 State)
@@ -70,7 +70,7 @@ The W3C Web Machine Learning Community Group's **WebMCP** specification evolved 
   * `untrustedContentHint`: `true` for tools returning user/external Markdown content.
   * `debugging`: `true` for internal diagnostic tools.
 * **Events**: Listen to `toolactivated` and `toolcancel` on `document.modelContext` (Chrome 156+) to show live visual feedback on the canvas when an AI agent is actively editing it.
-* **Non-WebMCP Fallback**: Because WebMCP is still rolling out across browsers, `viz.pub` will share a single **Tool Registry** that binds to:
+* **Non-WebMCP Fallback**: Because WebMCP is still rolling out across browsers, `viz.gup.io` will share a single **Tool Registry** that binds to:
   1. Native `document.modelContext` (when present).
   2. An in-app **Agent / Tool Console** (for testing and manual JSON-RPC invocation in any browser).
   3. Optional `window.postMessage` / local WebSocket bridge (Phase 3) for external desktop MCP clients.

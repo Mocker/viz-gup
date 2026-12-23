@@ -390,7 +390,7 @@ export async function invokeVizTool(
 ): Promise<unknown> {
   const tool = VIZ_WEBMCP_TOOLS.find((t) => t.name === toolName);
   if (!tool) {
-    throw new Error(`Unknown viz.pub tool: ${toolName}`);
+    throw new Error(`Unknown viz.gup.io tool: ${toolName}`);
   }
 
   const startedAt = performance.now();

@@ -1,6 +1,6 @@
 # Architecture & Technical Specification
 
-> **Project**: `viz.pub` (`viz-gup`)  
+> **Project**: `viz.gup.io` (`viz-gup`)  
 > **Architecture**: Client-first Astro static site + React (`@xyflow/react`) interactive studio + `.viz.md` Markdown engine + WebMCP (`document.modelContext`) tool layer.
 
 ---
@@ -64,7 +64,7 @@ flowchart TB
 
 ## 2. The `.viz.md` File Format Specification (v0.1)
 
-A `.viz.md` file is a valid Markdown document that remains readable in GitHub, VS Code, or Obsidian even without `viz.pub`.
+A `.viz.md` file is a valid Markdown document that remains readable in GitHub, VS Code, or Obsidian even without `viz.gup.io`.
 
 ### 2.1 Document Structure
 
@@ -348,7 +348,7 @@ export interface VizDocument {
 
 ## 4. WebMCP & MCP Tool Layer Specification
 
-`viz.pub` exposes a **Unified Tool Registry** backed by Zod schemas. On mount of the Studio/Viewer island, all tools are registered with `document.modelContext.registerTool()` (with `waitForToolsUntil()` during async initialization and `AbortController` cleanup on unmount).
+`viz.gup.io` exposes a **Unified Tool Registry** backed by Zod schemas. On mount of the Studio/Viewer island, all tools are registered with `document.modelContext.registerTool()` (with `waitForToolsUntil()` during async initialization and `AbortController` cleanup on unmount).
 
 ### 4.1 Tool Catalog
 

@@ -1,4 +1,4 @@
-# viz.pub (`viz-gup`)
+# viz.gup.io (`viz-gup`)
 
 An open, client-first, Markdown-backed infinite canvas for wireframes, workflows, and multi-platform system architecture diagrams, featuring guided camera walkthroughs, attached cards, rich media narration, and browser-native WebMCP tools.
 
